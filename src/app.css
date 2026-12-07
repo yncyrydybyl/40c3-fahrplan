@@ -1,0 +1,89 @@
+/* Calm and readable in a side panel; a star colour that stands out in both themes. */
+:root {
+    --bg: #ffffff;
+    --surface: #f3f4f8;
+    --ink: #16182a;
+    --muted: #5f6478;
+    --line: #dfe1ea;
+    --accent: #1d7f78;
+    --accent-ink: #ffffff;
+    --star: #e8a400;
+    --star-soft: #fff6dc;
+    --warn: #a15c07;
+    --error: #b42318;
+    --error-soft: #fde7e4;
+    --radius: 8px;
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: light;
+}
+:root[data-theme="dark"] {
+    --bg: #12142a;
+    --surface: #1c1f3a;
+    --ink: #eceef8;
+    --muted: #a0a5c0;
+    --line: #2e3254;
+    --accent: #4fd1c5;
+    --accent-ink: #0b1a19;
+    --star: #ffc53d;
+    --star-soft: #2c2a3a;
+    --warn: #f0b45a;
+    --error: #ff8f80;
+    --error-soft: #3b1f1c;
+    color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font); }
+main { padding: 10px 12px 16px; display: flex; flex-direction: column; gap: 10px; max-width: 900px; margin: 0 auto; }
+h1 { font-size: 1.1rem; margin: 0; }
+h2 { font-size: 0.95rem; margin: 6px 0 0; }
+h3.slot { font-size: 0.8rem; margin: 6px 0 -4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; position: sticky; top: 0; background: var(--bg); padding: 4px 0 6px; z-index: 2; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+nav { display: flex; gap: 2px; background: var(--surface); padding: 3px; border-radius: 999px; }
+.tab { border: 0; background: none; padding: 4px 12px; border-radius: 999px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.tab[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.15); }
+.count { display: inline-block; min-width: 1.4em; padding: 0 5px; margin-left: 3px; border-radius: 999px; background: var(--star); color: #1a1300; font-size: 0.72rem; text-align: center; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.row.end { justify-content: flex-end; }
+.row.between { justify-content: space-between; }
+.grow { flex: 1 1 12em; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.center { margin: 10vh auto 0; max-width: 36ch; text-align: center; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.warn { color: var(--warn); }
+
+.chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.chip[aria-selected="true"], .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip[aria-selected="true"] .muted, .chip[aria-pressed="true"] .muted { color: inherit; opacity: 0.8; }
+.days, .people { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters input[type="search"], .filters select { border: 1px solid var(--line); background: var(--bg); border-radius: var(--radius); padding: 5px 8px; }
+.toggle { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+.banner { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font-size: 0.85rem; }
+.banner.err { background: var(--error-soft); border-color: transparent; color: var(--error); }
+.banner.ok { border-color: var(--accent); }
+.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 12px; }
+.ghost:hover { background: var(--surface); }
+
+.hero { padding: 12px; border-radius: var(--radius); background: var(--surface); }
+.hero .big { font-size: 1.1rem; font-weight: 700; margin-bottom: 4px; }
+.roomblock h2 { margin-bottom: 4px; }
+
+footer { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+footer a { color: inherit; }
+
+@media (max-width: 420px) {
+    .tab { padding: 4px 8px; }
+    .brand .muted { display: none; }
+}

@@ -1,0 +1,162 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const FAV = "de.minagawa.fahrplan.favourites";
+const ME = "@me:example.org";
+const ADA = "@ada:example.org";
+const BEN = "@ben:example.org";
+
+// Real talk ids from the bundled snapshot (the live fetch is blocked in tests).
+const raw = JSON.parse(readFileSync(new URL("../../src/data/schedule.json", import.meta.url), "utf8"));
+const talks = raw.schedule.conference.days.flatMap((d: { rooms: Record<string, { guid: string; title: string; date: string }[]> }) => Object.values(d.rooms).flat()) as {
+    guid: string;
+    title: string;
+    date: string;
+}[];
+talks.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+const [T1, T2, T3] = talks;
+const NOW = "2026-12-20T12:00:00+01:00"; // before the congress: everything is upcoming
+
+let n = 0;
+const ev = (type: string, content: Record<string, unknown>, sender = ADA, extra: Record<string, unknown> = {}) => ({
+    type,
+    content,
+    sender,
+    event_id: `$f${++n}`,
+    origin_server_ts: 1_766_000_000_000 + n,
+    room_id: "!room:example.org",
+    ...extra,
+});
+const member = (u: string, name: string) => ev("m.room.member", { membership: "join", displayname: name }, u, { state_key: u });
+const power = (events: Record<string, number> = {}) =>
+    ev("m.room.power_levels", { users: { [ADA]: 100 }, users_default: 0, events, state_default: 50 }, ADA, { state_key: "" });
+const favState = (u: string, ids: string[]) => ev(FAV, { conference: "40c3", talks: ids }, u, { state_key: u });
+const favEvent = (u: string, ids: string[]) => ev(FAV, { conference: "40c3", talks: ids }, u);
+
+type Sent = { type: string; state_key?: string; content: Record<string, unknown> };
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { __SENT__: Sent[] }).__SENT__);
+
+async function open(page: Page, fixture: Record<string, unknown>, params: Record<string, string> = {}) {
+    await page.route("https://api.events.ccc.de/**", (r) => r.abort());
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.addInitScript((f) => ((window as unknown as { __TEST_FIXTURE__: unknown }).__TEST_FIXTURE__ = f), {
+        userId: ME,
+        params: { userId: ME, now: NOW, ...params },
+        ...fixture,
+    });
+    await page.goto("/__test__/index.html");
+    return page.frameLocator("iframe");
+}
+
+const room = (pl = power()) => {
+    const state = [member(ADA, "Ada"), member(BEN, "Ben"), member(ME, "Me"), pl, favState(ADA, [T1.guid, T2.guid])];
+    const events = [...state, favEvent(BEN, [T2.guid])];
+    return { state, events };
+};
+
+test("asks for exactly the capabilities the listing declares", async ({ page }) => {
+    const w = await open(page, room());
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    const caps = await page.evaluate(() => (window as unknown as { __REQUESTED_CAPABILITIES__: string[] }).__REQUESTED_CAPABILITIES__);
+    expect(caps.sort()).toEqual(
+        [
+            "io.element.requires_client",
+            `org.matrix.msc2762.send.state_event:${FAV}`,
+            `org.matrix.msc2762.receive.state_event:${FAV}`,
+            `org.matrix.msc2762.send.event:${FAV}`,
+            `org.matrix.msc2762.receive.event:${FAV}`,
+            "org.matrix.msc2762.receive.state_event:m.room.member",
+            "org.matrix.msc2762.receive.state_event:m.room.power_levels",
+            "org.matrix.msc2762.send.event:m.room.message#m.text",
+        ].sort(),
+    );
+});
+
+test("shows the room's picks from state and timeline, with names", async ({ page }) => {
+    const w = await open(page, room(), { view: "room" });
+    await expect(w.locator(".people .chip", { hasText: "Ada" })).toContainText("2");
+    await expect(w.locator(".people .chip", { hasText: "Ben" })).toContainText("1");
+    // T2 is starred by both, so it leads the popular list.
+    await expect(w.locator("li.talk").first()).toContainText(T2.title);
+    await w.locator(".people .chip", { hasText: "Ada" }).click();
+    await expect(w.getByRole("heading", { name: "Ada's picks" })).toBeVisible();
+    await expect(w.locator("li.talk")).toHaveCount(2);
+});
+
+test("a member without the state permission shares through a timeline event", async ({ page }) => {
+    const w = await open(page, room(), { view: "day" });
+    await w.getByRole("button", { name: `Add ${T3.title} to favourites` }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === FAV)).toHaveLength(1);
+    const [s] = (await sent(page)).filter((x) => x.type === FAV);
+    expect(s.state_key).toBeUndefined();
+    expect(s.content).toMatchObject({ conference: "40c3", talks: [T3.guid] });
+    await expect(w.getByRole("button", { name: `Remove ${T3.title} from favourites` })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("in a set-up room the list is room state under my own user id", async ({ page }) => {
+    const w = await open(page, room(power({ [FAV]: 0 })), { view: "day" });
+    await w.getByRole("button", { name: `Add ${T1.title} to favourites` }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === FAV)).toHaveLength(1);
+    const [s] = (await sent(page)).filter((x) => x.type === FAV);
+    expect(s.state_key).toBe(ME);
+    expect(s.content.talks).toEqual([T1.guid]);
+    // Ada and I both starred T1: her dot is on the row.
+    await expect(w.locator("li.talk", { hasText: T1.title }).locator(".who .dot")).toHaveCount(1);
+});
+
+test("turning sharing off publishes an empty list but keeps my stars", async ({ page }) => {
+    const w = await open(page, room(), { view: "day" });
+    await w.getByRole("button", { name: `Add ${T3.title} to favourites` }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === FAV).length).toBe(1);
+    await w.locator("nav .tab", { hasText: "My picks" }).click();
+    await w.getByLabel("Share my picks with the room").uncheck();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === FAV).length).toBe(2);
+    const last = (await sent(page)).filter((s) => s.type === FAV).pop()!;
+    expect(last.content.talks).toEqual([]);
+    await expect(w.locator("li.talk")).toHaveCount(1);
+    await expect(w.getByText("private")).toBeVisible();
+});
+
+test("posts my picks to the chat as a message", async ({ page }) => {
+    const w = await open(page, room(), { view: "day" });
+    await w.getByRole("button", { name: `Add ${T1.title} to favourites` }).click();
+    await w.locator("nav .tab", { hasText: "My picks" }).click();
+    await w.getByRole("button", { name: "Post my picks to the chat" }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.message")).toHaveLength(1);
+    const msg = (await sent(page)).find((s) => s.type === "m.room.message")!;
+    expect(msg.content.msgtype).toBe("m.text");
+    expect(msg.content.body).toContain(T1.title);
+    expect(msg.content.formatted_body).toContain("<ul>");
+});
+
+test("an admin sets up the room: one renegotiated capability, one power level", async ({ page }) => {
+    const pl = ev("m.room.power_levels", { users: { [ME]: 100 }, users_default: 0, events: { "m.room.name": 50 }, state_default: 50 }, ME, { state_key: "" });
+    const w = await open(page, { state: [member(ME, "Me"), pl], events: [] }, { view: "room" });
+    await w.getByRole("button", { name: "Set up room" }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels")).toHaveLength(1);
+    const renegotiated = await page.evaluate(() => (window as unknown as { __RENEGOTIATED__: string[] }).__RENEGOTIATED__);
+    // The SDK re-sends the whole requested set; the only new one is the power-levels write.
+    expect(renegotiated).toContain("org.matrix.msc2762.send.state_event:m.room.power_levels");
+    expect(renegotiated).toHaveLength(9);
+    const s = (await sent(page)).find((x) => x.type === "m.room.power_levels")!;
+    expect(s.content.events).toEqual({ "m.room.name": 50, [FAV]: 0 });
+    expect(s.content.users).toEqual({ [ME]: 100 });
+    await expect(w.getByRole("button", { name: "Set up room" })).toHaveCount(0);
+});
+
+test("with every permission refused it is a personal Fahrplan", async ({ page }) => {
+    const w = await open(page, { deny: true, ...room() }, { view: "day" });
+    await expect(w.getByText("stay in this browser")).toBeVisible();
+    await w.getByRole("button", { name: `Add ${T1.title} to favourites` }).click();
+    await expect(w.getByRole("button", { name: `Remove ${T1.title} from favourites` })).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(await sent(page)).toEqual([]);
+});
+
+test("my list from another device wins over an older local one", async ({ page }) => {
+    const r = room();
+    r.state.push(ev(FAV, { conference: "40c3", talks: [T2.guid], updated: Date.now() }, ME, { state_key: ME, origin_server_ts: Date.now() }));
+    const w = await open(page, { state: r.state, events: r.events }, { view: "mine" });
+    await expect(w.locator("li.talk")).toHaveCount(1);
+    await expect(w.locator("li.talk")).toContainText(T2.title);
+});
