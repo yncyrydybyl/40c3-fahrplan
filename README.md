@@ -23,6 +23,31 @@ Small coloured dots on a talk show who in the room starred it.
 
 All times are the congress' time zone (Europe/Berlin), whatever the viewer's is.
 
+## Two widget APIs
+
+The widget speaks both, and picks the one the host speaks:
+
+| | new: MSC4411 + MSC4412 | legacy: matrix-widget-api |
+|---|---|---|
+| hosts | MSC4411 clients (Element Web with [element-web#35823](https://github.com/element-hq/element-web/pull/35823), toger5's [widget-host](https://github.com/toger5/matrix-widget-sdk/tree/main/packages/widget-host)) | Element Web/Desktop today, the Marcade Player, the MSC4412 compat wrapper |
+| detected by | no `widgetId` in the URL (MSC4411 hosts load the bare URL) | `widgetId` / `parentUrl` appended by the host |
+| library | [`@matrix-widget-sdk/widget`](https://github.com/toger5/matrix-widget-sdk) (Rust → wasm, ~180 kB gzipped, loaded only on this path) | `matrix-widget-api` |
+| who am I | `get_matrix_context` | `userId=$matrix_user_id` in the URL, else the echo of the first send |
+| room state | pushed with `update_state` on grant and on change | `read_events` + `update_state` |
+| older picks | `read_timeline` through the client's cache, then `paginate_timeline` (up to 40 pages) | one `read_events` of the newest ≤1000 events (Element: what it has loaded) |
+
+`src/bridge.ts` is the one interface the rest of the widget uses; `bridge-msc4412.ts` and
+`bridge-legacy.ts` implement it. An `m.widget` event for an MSC4411 client:
+
+```json
+{ "type": "m.widget", "state_key": "40c3-fahrplan",
+  "content": { "name": "40C3 Fahrplan", "url": "https://marcade.store/apps/de.minagawa.40c3-fahrplan/0.1.0/", "uses_widget_api": true } }
+```
+
+On the new API the iframe starts strict; the widget asks for the `allow-popups` sandbox tokens
+(webview capabilities) so "Open in the Hub" can open a tab. The host applies them by loading the
+widget once more.
+
 ## Where the data comes from
 
 The schedule is fetched from `https://api.events.ccc.de/congress/2026/schedule.json`
@@ -61,6 +86,12 @@ takes it.
 
 ## Permissions
 
+Legacy strings below; the MSC4412 ones are the same set in the new naming
+(`widget:org.matrix.mscXXXX.send_event.state:de.minagawa.fahrplan.favourites`, `…read_timeline:…`,
+`…paginate_timeline`, `host:…update_state:…`, `host:…forward_event.timeline:…`,
+`host:…notify_timeline_update`, `host:…update_theme`, `widget:…get_matrix_context`, the two
+`webview:…sandbox:allow-popups*`), listed in `src/bridge-msc4412.ts`.
+
 | Capability | Why |
 |---|---|
 | `io.element.requires_client` | useless outside a client |
@@ -89,7 +120,8 @@ Opened outside a client it runs as a demo with four made-up people.
 pnpm install
 pnpm dev            # http://localhost:5173 (demo mode)
 pnpm check && pnpm test
-pnpm test:e2e       # build + Playwright against test/e2e's mock Matrix client
+pnpm test:e2e       # build + Playwright: a legacy mock client (test/e2e/index.html) and an
+                    # MSC4412 client on toger5's real driver + InMemoryBackend (test/e2e/msc4412)
 pnpm snapshot       # refresh the built-in schedule
 node scripts/shoot.mjs  # screenshots of the demo into shots/
 ```

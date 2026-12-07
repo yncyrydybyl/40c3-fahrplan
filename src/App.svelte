@@ -203,12 +203,18 @@
             {#if !c.canReadRoom}
                 <p class="center muted">This widget may not read the room, so it cannot show what others picked.</p>
             {:else}
+                {#if c.history === "reading"}<p class="muted small" aria-live="polite">Reading older picks from the room's history…</p>{/if}
                 {#if c.phase === "ready" && !c.membersCanWriteState}
                     <div class="banner">
-                        {#if c.canSetUp}
-                            Members' picks stay visible only while they are recent in the room. <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> lets everyone keep theirs visible (changes one room permission).
+                        {#if c.protocol === "msc4412"}
+                            Members' picks are found by reading back through the room's history.
                         {:else}
-                            Picks from members show while they are recent in the room. A room admin can make them stick with “Set up room” here.
+                            Members' picks stay visible only while they are recent in the room.
+                        {/if}
+                        {#if c.canSetUp}
+                            <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> keeps everyone's picks as room state instead (changes one room permission).
+                        {:else}
+                            A room admin can keep them as room state with “Set up room” here.
                         {/if}
                     </div>
                 {/if}
@@ -238,6 +244,6 @@
     <footer class="muted small">
         {#if c.loadError}<span class="warn">{c.loadError}</span>{:else}{c.live ? "Live" : "Built-in"} Fahrplan{/if}
         · data: <a href="https://fahrplan.events.ccc.de/congress/2026/fahrplan/" target="_blank" rel="noopener noreferrer">fahrplan.events.ccc.de</a>
-        {#if c.phase === "demo"} · demo, not in a room{/if}
+        {#if c.phase === "demo"} · demo, not in a room{:else if c.protocol === "msc4412"} · widget API: MSC4412{:else if c.protocol === "legacy"} · widget API: legacy{/if}
     </footer>
 </main>

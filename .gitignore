@@ -3,3 +3,4 @@ dist/
 test-results/
 playwright-report/
 shots/
+test/e2e/msc4412-dist/

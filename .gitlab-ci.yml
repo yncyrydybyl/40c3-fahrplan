@@ -1,8 +1,9 @@
 # CI for 40C3 Fahrplan (de.minagawa.40c3-fahrplan on marcade.store).
 #
 #   check   svelte-check + vitest (schedule parser, favourites model)   every push, MR
-#   test    Playwright against the mock host (sharing via state and every push, MR
-#           timeline, unshare, post, room setup, consent)
+#   test    Playwright against a legacy mock host and an MSC4412    every push, MR
+#           host on @matrix-widget-sdk/host (sharing, unshare, post,
+#           room setup, consent, history paging)
 #   build   the production bundle, as the store builds it           every push, MR
 #
 # Releasing stays manual: tag v<x.y.z>, add a builds entry in the store's
@@ -51,6 +52,7 @@ e2e:
   tags: [astra]
   script:
     - pnpm build
+    - pnpm exec vite build -c vite.host.config.ts # the MSC4412 test host (toger5's driver)
     - pnpm exec playwright test
   artifacts:
     when: on_failure

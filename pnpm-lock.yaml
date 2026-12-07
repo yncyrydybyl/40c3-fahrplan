@@ -8,10 +8,16 @@ importers:
 
   .:
     dependencies:
+      '@matrix-widget-sdk/widget':
+        specifier: 0.1.0
+        version: 0.1.0
       matrix-widget-api:
         specifier: ^1.20.0
         version: 1.20.0
     devDependencies:
+      '@matrix-widget-sdk/host':
+        specifier: 0.1.0
+        version: 0.1.0
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
@@ -63,6 +69,12 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@matrix-widget-sdk/host@0.1.0':
+    resolution: {integrity: sha512-uRXUf2wjeU/rwcWlZw+NopJm5/GUIXsjGaHKjK6g4Vkhm5nQ/4ScpEZJkN1c97mvXpwRaNUP/h3iggqEkmPzfQ==}
+
+  '@matrix-widget-sdk/widget@0.1.0':
+    resolution: {integrity: sha512-m/oXfecqjI+DbTqF8WDPCYf92FWrvas6vkzax8K+2si1CIZtausofdbKdohY/f0FcAtE+MVIqbyQHbguftGXpw==}
 
   '@napi-rs/wasm-runtime@1.2.6':
     resolution: {integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==}
@@ -216,6 +228,9 @@ packages:
 
   '@types/events@3.0.3':
     resolution: {integrity: sha512-trOc4AAUThEz9hapPtSd7wf5tiQKvTtu5b371UxXdTuqzIh0ArcRspRP0i0Viu+LXstIQ1z96t1nsPxT9ol01g==}
+
+  '@ubjs/core@0.31.0-6':
+    resolution: {integrity: sha512-pscv6Zj8mVmd5+ikb1Zr6XZ0yqYwKGeIV8HU8rf9sTvs7GW34OARAp03xFJ7rE9XE4R6LgwQhzYW9knAuz5yxA==}
 
   '@vitest/mocker@5.1.1':
     resolution: {integrity: sha512-b2OgTB4+3ImWIVafXKazJXwLKwQxUNnix6b3xUvUTMh7RyXlrtzoxfZr8aEz9zkHOMAS4K5lu3TvFWoiVeVTQg==}
@@ -622,6 +637,12 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@matrix-widget-sdk/host@0.1.0':
+    dependencies:
+      '@ubjs/core': 0.31.0-6
+
+  '@matrix-widget-sdk/widget@0.1.0': {}
+
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:
       '@emnapi/core': 2.0.0-beta.2
@@ -720,6 +741,8 @@ snapshots:
   '@types/estree@1.0.10': {}
 
   '@types/events@3.0.3': {}
+
+  '@ubjs/core@0.31.0-6': {}
 
   '@vitest/mocker@5.1.1(vite@8.3.8)':
     dependencies:

@@ -1,7 +1,7 @@
-import type { Capability, WidgetApi } from "matrix-widget-api";
 import { FAV_TYPE, RoomPicks, favContent, type RoomEvent } from "./favs";
 import { currentDay, parseSchedule, type RawSchedule, type Schedule, type Talk } from "./schedule";
-import { SETUP_CAPABILITY, SHARING, connect, initialTheme, readParams } from "./widget-connect";
+import { connectBridge, type Bridge, type Protocol } from "./bridge";
+import { initialTheme, readParams } from "./params";
 import { demoPicks, DEMO_NAMES } from "./demo";
 import { picksMessage } from "./message";
 
@@ -70,7 +70,10 @@ export class Controller {
     picks = new RoomPicks(CONFERENCE);
     picksVersion = $state(0);
 
-    api: WidgetApi | null = null;
+    bridge: Bridge | null = null;
+    protocol = $state<Protocol | null>(null);
+    history = $state<"reading" | "done" | "partial" | null>(null);
+    canWriteStateGranted = $state(false);
     canReadRoom = $state(false);
     canSend = $state(false);
     canPost = $state(false);
@@ -114,7 +117,7 @@ export class Controller {
 
     /** May I write the durable (state) copy? */
     canWriteState = $derived.by(() => {
-        if (!this.me) return false;
+        if (!this.me || !this.canWriteStateGranted) return false;
         const pl = this.powerLevels;
         if (this.plAt === -Infinity) return false; // unknown: the timeline route always works
         return this.level(this.me) >= (pl.events?.[FAV_TYPE] ?? pl.state_default ?? 50);
@@ -163,14 +166,21 @@ export class Controller {
         void snapshot.then(() => this.refresh());
         setInterval(() => void this.refresh(), REFRESH_MS);
 
-        const conn = await connect(this.params, {
-            onState: (events) => this.take(events as unknown as RoomEvent[]),
-            onEvent: (event) => this.take([event as unknown as RoomEvent]),
-            onTheme: (name) => (this.theme = name.startsWith("dark") ? "dark" : "light"),
+        const bridge = await connectBridge(this.params, {
+            onEvents: (events) => this.take(events),
+            onTheme: (theme) => (this.theme = theme),
+            onHistory: (status) => (this.history = status),
+        }).catch((e) => {
+            this.error = `Could not connect to the client: ${(e as Error).message}`;
+            return null;
         });
         await snapshot.catch(() => undefined);
 
-        if (!conn) {
+        if (!bridge) {
+            if (this.error) {
+                this.phase = "local";
+                return;
+            }
             this.phase = "demo";
             this.me ||= "@you:example.org";
             this.canReadRoom = true;
@@ -180,26 +190,31 @@ export class Controller {
             this.mirrorMine(Date.now());
             return;
         }
-        this.api = conn.api;
-        const has = (c: string) => conn.approved.includes(c as Capability);
-        this.canReadRoom = SHARING.some(has);
-        this.canSend = conn.approved.some((c) => c.includes(`send.event:${FAV_TYPE}`) || c.includes(`send.state_event:${FAV_TYPE}`));
-        this.canPost = conn.approved.some((c) => c.endsWith("send.event:m.room.message#m.text"));
+        this.bridge = bridge;
+        this.protocol = bridge.protocol;
+        if (bridge.me) {
+            this.me = bridge.me;
+            save("me", bridge.me);
+        }
+        this.syncGrants();
         if (!this.canReadRoom && !this.canSend) {
             this.phase = "local";
             return;
         }
-
-        const readState = (type: string) => conn.api.readStateEvents(type).catch(() => []);
-        this.take((await readState("m.room.member")) as unknown as RoomEvent[]);
-        this.take((await readState("m.room.power_levels")) as unknown as RoomEvent[]);
-        this.take((await readState(FAV_TYPE)) as unknown as RoomEvent[]);
-        // Timeline copies: the Player answers from /messages (≤1000), Element from what it has loaded.
-        this.take((await conn.api.readRoomEvents(FAV_TYPE, 1000).catch(() => [])) as unknown as RoomEvent[]);
+        await bridge.start();
         this.phase = "ready";
         this.adoptMine();
         // Local stars from before the widget could write (or from another session) go out now.
-        if (this.share && this.mine.size && !this.roomHasMine()) this.schedulePublish(0);
+        if (this.share && this.mine.size && !this.roomHasMine()) this.schedulePublish(this.history === "reading" ? 3000 : 0);
+    }
+
+    private syncGrants(): void {
+        const can = this.bridge?.can;
+        if (!can) return;
+        this.canReadRoom = can.readShared;
+        this.canSend = can.sendFav;
+        this.canPost = can.post;
+        this.canWriteStateGranted = can.sendFavState;
     }
 
     private setSchedule(raw: RawSchedule, live: boolean): void {
@@ -226,6 +241,7 @@ export class Controller {
     // ---------------------------------------------------------------- room events
 
     private take(events: RoomEvent[]): void {
+        this.syncGrants(); // MSC4412 hosts may grant or revoke at any time
         for (const e of events) {
             if (!e || typeof e !== "object") continue;
             if (!this.me && e.sender && this.sentIds.has(e.event_id)) {
@@ -310,7 +326,7 @@ export class Controller {
     }
 
     private schedulePublish(delay = PUBLISH_DELAY_MS): void {
-        if (this.phase === "demo" || this.phase === "local" || !this.api || !this.canSend) return;
+        if (this.phase === "demo" || this.phase === "local" || !this.bridge || !this.canSend) return;
         this.pending = true;
         if (this.publishTimer) clearTimeout(this.publishTimer);
         this.publishTimer = setTimeout(() => void this.publish(), delay);
@@ -318,8 +334,8 @@ export class Controller {
 
     /** Writes my whole list to the room: state when allowed, a timeline event otherwise. */
     async publish(): Promise<void> {
-        const api = this.api;
-        if (!api) return;
+        const bridge = this.bridge;
+        if (!bridge) return;
         if (this.publishing) {
             this.schedulePublish();
             return;
@@ -330,8 +346,8 @@ export class Controller {
         try {
             if (this.canWriteState) {
                 try {
-                    const r = await api.sendStateEvent(FAV_TYPE, this.me, content as unknown as Record<string, unknown>);
-                    if (r.event_id) this.sentIds.add(r.event_id);
+                    const id = await bridge.sendState(FAV_TYPE, this.me, content as unknown as Record<string, unknown>);
+                    if (id) this.sentIds.add(id);
                     this.picks.setMine(this.me, content.talks, content.updated!, "state");
                     this.picksVersion = this.picks.version;
                     this.error = "";
@@ -340,8 +356,8 @@ export class Controller {
                     /* fall through to the timeline route */
                 }
             }
-            const r = await api.sendRoomEvent(FAV_TYPE, content as unknown as Record<string, unknown>);
-            if (r.event_id) this.sentIds.add(r.event_id);
+            const id = await bridge.sendEvent(FAV_TYPE, content as unknown as Record<string, unknown>);
+            if (id) this.sentIds.add(id);
             if (this.me) {
                 this.picks.setMine(this.me, content.talks, content.updated!, "timeline");
                 this.picksVersion = this.picks.version;
@@ -360,12 +376,12 @@ export class Controller {
         const s = this.schedule;
         if (!s || !this.myTalks.length) return;
         const msg = picksMessage(s, this.myTalks, this.now);
-        if (this.phase === "demo" || !this.api) {
+        if (this.phase === "demo" || !this.bridge) {
             this.notice = "Demo: this would post your list to the room.";
             return;
         }
         try {
-            await this.api.sendRoomEvent("m.room.message", msg);
+            await this.bridge.sendEvent("m.room.message", msg);
             this.notice = "Posted your picks to the room.";
             this.error = "";
         } catch (e) {
@@ -375,23 +391,14 @@ export class Controller {
 
     /** Lets every member write the durable copy: the one change to room settings this widget makes. */
     async setUpRoom(): Promise<void> {
-        const api = this.api;
-        if (!api) return;
+        const bridge = this.bridge;
+        if (!bridge) return;
         try {
-            const approved = new Promise<boolean>((resolve) => {
-                const timer = setTimeout(() => resolve(false), 120_000);
-                api.once("action:notify_capabilities", (ev: CustomEvent<{ data: { approved?: string[] } }>) => {
-                    clearTimeout(timer);
-                    resolve(!!ev.detail.data.approved?.includes(SETUP_CAPABILITY));
-                });
-            });
-            // MSC2974: Element asks the user once more; the Player cannot renegotiate.
-            api.requestCapabilities([SETUP_CAPABILITY]);
-            await api.updateRequestedCapabilities();
-            if (!(await approved)) throw new Error("the client did not allow changing room permissions");
+            // Element (legacy, MSC2974) and MSC4412 hosts ask the user once more; the Player cannot.
+            if (!(await bridge.requestSetup())) throw new Error("the client did not allow changing room permissions");
             const pl = this.powerLevels;
             const content = { ...pl, events: { ...pl.events, [FAV_TYPE]: pl.users_default ?? 0 } };
-            await api.sendStateEvent("m.room.power_levels", "", content as unknown as Record<string, unknown>);
+            await bridge.sendState("m.room.power_levels", "", content as unknown as Record<string, unknown>);
             this.powerLevels = content;
             this.notice = "Done: everyone's favourites now stay visible to the whole room.";
             this.error = "";
