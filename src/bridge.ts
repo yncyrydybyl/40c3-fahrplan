@@ -9,6 +9,7 @@
  *
  * The controller only sees this interface.
  */
+import { connectLegacy } from "./bridge-legacy";
 import type { RoomEvent } from "./favs";
 import type { Params } from "./params";
 
@@ -50,7 +51,12 @@ export function detectProtocol(params: Params): Protocol | null {
 export async function connectBridge(params: Params, handlers: Handlers): Promise<Bridge | null> {
     const protocol = detectProtocol(params);
     if (!protocol) return null;
-    // Only the protocol in use is downloaded: the new SDK is wasm (~570 kB).
+    // The new SDK is wasm (~570 kB), so it is only downloaded when a host speaks it.
     if (protocol === "msc4412") return (await import("./bridge-msc4412")).connectMsc4412(params, handlers);
-    return (await import("./bridge-legacy")).connectLegacy(params, handlers);
+    // The legacy bridge is imported statically on purpose. Element sends its one `capabilities`
+    // request the moment the iframe fires `load` and never repeats it; matrix-widget-api only
+    // answers once start() has run. A dynamic import here finished after `load` on app.element.io,
+    // the request went unanswered, and the widget ended up with no capabilities and no prompt.
+    // Static imports run before `load`, so start() is listening in time.
+    return connectLegacy(params, handlers);
 }

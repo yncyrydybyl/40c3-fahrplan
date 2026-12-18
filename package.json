@@ -1,6 +1,6 @@
 {
   "name": "40c3-fahrplan",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A Matrix widget with the 40C3 Fahrplan: star talks, see what the people in the room picked, and post your picks to the chat",
   "private": true,
   "type": "module",

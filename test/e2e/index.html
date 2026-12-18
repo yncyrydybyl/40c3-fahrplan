@@ -80,6 +80,19 @@
             let negotiated = false;
             let approvedSet = [];
 
+            // When the host opens capability negotiation. Element with the widget event's default
+            // waitForIframeLoad=true sends `capabilities` the moment the iframe fires `load`, once,
+            // and never again: a widget that is not listening by then stays without capabilities.
+            // "content_loaded": Element with waitForIframeLoad=false. "versions": after the widget's
+            // first supported_api_versions, which only a widget that has started can send.
+            const negotiate = fixture.negotiate ?? "load";
+            const beginCapabilities = () => {
+                if (negotiated) return;
+                negotiated = true;
+                toWidget("capabilities", {});
+            };
+            iframe.addEventListener("load", () => negotiate === "load" && beginCapabilities());
+
             window.addEventListener("message", async (event) => {
                 const m = event.data;
                 if (!m?.action || !m.requestId || m.widgetId !== widgetId) return;
@@ -112,17 +125,13 @@
                                 ...(fixture.noRelations ? [] : ["org.matrix.msc3869"]),
                             ],
                         });
-                        // A client negotiates exactly once; the widget may ask for versions
-                        // more than once while that is in flight.
-                        if (!negotiated) {
-                            negotiated = true;
-                            toWidget("capabilities", {});
-                        }
+                        if (negotiate === "versions") beginCapabilities();
                         break;
 
                     case "content_loaded":
                         window.__CONTENT_LOADED__ = true;
                         reply(m, {});
+                        if (negotiate === "content_loaded") beginCapabilities();
                         break;
 
                     // MSC2974: the widget asks for more later (Element supports this, the Player does not).

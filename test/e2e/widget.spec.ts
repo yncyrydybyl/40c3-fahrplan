@@ -54,6 +54,9 @@ const room = (pl = power()) => {
     return { state, events };
 };
 
+// The mock host negotiates like Element: `capabilities` goes out on the iframe's `load` event,
+// before the widget has sent anything. The widget must be listening by then (static imports
+// only on the way to start(); see src/bridge.ts), or it never gets a capability prompt.
 test("asks for exactly the capabilities the listing declares", async ({ page }) => {
     const w = await open(page, room());
     await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
