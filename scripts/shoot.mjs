@@ -28,7 +28,7 @@ try {
         // Demo picks for "you" too, so My picks is not empty.
         await page.addInitScript(() => localStorage.setItem("de.minagawa.fahrplan.40c3.mine", JSON.stringify([])));
         await page.goto(`http://localhost:${port}/index.html#/?theme=${theme}&now=${encodeURIComponent(now)}&view=${view.split("-")[0]}`);
-        await page.waitForSelector("li.talk, .center");
+        await page.waitForSelector("li.talk, .center, .about");
         if (view === "mine" || view === "room" || view === "room-person") {
             // star a few talks of day 2
             await page.locator("nav .tab", { hasText: "Schedule" }).click();

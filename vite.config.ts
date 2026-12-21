@@ -1,6 +1,9 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
+import pkg from "./package.json";
+
+const VERSION = pkg.version;
 
 /*
  * Production CSP. The one other origin it talks to is the congress API, for the
@@ -25,6 +28,7 @@ const cspMeta = (): Plugin => ({
 export default defineConfig({
     // Served from https://marcade.store/apps/<id>/<version>/ — relative URLs only.
     base: "./",
+    define: { __APP_VERSION__: JSON.stringify(VERSION) },
     plugins: [svelte(), cspMeta()],
     build: { target: "es2022", sourcemap: false, chunkSizeWarningLimit: 700 }, // the schedule snapshot is its own lazy chunk
     // Pre-bundling would move the SDK module away from its wasm (new URL(…, import.meta.url)).

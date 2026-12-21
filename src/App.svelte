@@ -1,4 +1,5 @@
 <script lang="ts">
+    const VERSION = __APP_VERSION__;
     import type { Controller, View } from "./controller.svelte";
     import { formatter, matches, overlaps, type Talk } from "./schedule";
     import TalkRow from "./TalkRow.svelte";
@@ -119,7 +120,32 @@
         <p class="banner">The room is not shared with this widget, so your stars stay in this browser.</p>
     {/if}
 
-    {#if !s}
+    {#if c.view === "about"}
+        <section class="about stack" aria-labelledby="about-title">
+            <h2 id="about-title">About</h2>
+            <p>
+                The schedule of the 40th Chaos Communication Congress (27–30 December 2026) inside your Matrix room. Star the
+                talks you want to see, see what the others in the room starred, and go together.
+            </p>
+            <ul class="features">
+                <li><b>Now</b>: per stage the running talk with a progress bar and the next one; your next picks on top.</li>
+                <li><b>Schedule</b>: one day at a time; search titles, speakers and rooms; filter by track or by what the room starred.</li>
+                <li><b>My picks</b>: your stars by day with clashes marked; share them with the room or post them to the chat.</li>
+                <li><b>Room</b>: what is popular here, and each person's list with the talks you have in common.</li>
+            </ul>
+            <p>
+                No server of its own, no account, no tracking: your stars live in this browser, and shared lists are Matrix
+                events in this room. The schedule comes from the CCC's Fahrplan every 15 minutes, with a built-in copy for
+                when the network is gone.
+            </p>
+            <p class="muted small">
+                Unofficial · version {VERSION} · <a href="https://github.com/yncyrydybyl/40c3-fahrplan" target="_blank" rel="noopener noreferrer">source and documentation</a>
+                · design after the <a href="https://events.ccc.de/congress/2026/infos/styleguide/" target="_blank" rel="noopener noreferrer">40C3 styleguide</a>
+                · AGPL-3.0-or-later
+            </p>
+            <p><button class="ghost" onclick={() => c.setView("now")}>Back to the Fahrplan</button></p>
+        </section>
+    {:else if !s}
         <p class="center muted">Loading the Fahrplan…</p>
     {:else if c.view === "now"}
         <section class="stack">
@@ -245,6 +271,7 @@
     <footer class="muted small">
         {#if c.loadError}<span class="warn">{c.loadError}</span>{:else}{c.live ? "Live" : "Built-in"} Fahrplan{/if}
         · data: <a href="https://fahrplan.events.ccc.de/congress/2026/fahrplan/" target="_blank" rel="noopener noreferrer">fahrplan.events.ccc.de</a>
+        · <button class="link" onclick={() => c.setView("about")}>About</button>
         {#if c.phase === "demo"} · demo, not in a room{:else if c.protocol === "msc4412"} · widget API: MSC4412{:else if c.protocol === "legacy"} · widget API: legacy{/if}
     </footer>
 </main>

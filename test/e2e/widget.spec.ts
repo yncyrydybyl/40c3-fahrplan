@@ -277,3 +277,12 @@ test("another account in the same browser does not publish the previous account'
     const kept = await page.frames()[1].evaluate(() => localStorage.getItem("de.minagawa.fahrplan.40c3.mine@@other:example.org"));
     expect(JSON.parse(kept!)).toEqual(["private-pick"]);
 });
+
+test("About explains the widget and links to its source", async ({ page }) => {
+    const w = await open(page, room());
+    await w.getByRole("button", { name: "About" }).click();
+    await expect(w.getByRole("heading", { name: "About" })).toBeVisible();
+    await expect(w.getByRole("link", { name: "source and documentation" })).toHaveAttribute("href", "https://github.com/yncyrydybyl/40c3-fahrplan");
+    await w.getByRole("button", { name: "Back to the Fahrplan" }).click();
+    await expect(w.getByRole("heading", { name: "About" })).toHaveCount(0);
+});

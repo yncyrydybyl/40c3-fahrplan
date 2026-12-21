@@ -115,6 +115,9 @@ nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .hero .big { font: 400 1.7rem/1.1 var(--display); letter-spacing: 0.025em; margin-bottom: 4px; }
 .roomblock h2 { margin-bottom: 4px; }
 
+.about { max-width: 70ch; }
+.about .features { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+.about a, footer .link { color: var(--accent); }
 footer { margin-top: 10px; border-top: 1px solid var(--frame); padding-top: 8px; }
 footer a { color: inherit; }
 

@@ -37,7 +37,7 @@ interface PowerLevels {
     events_default?: number;
 }
 
-export type View = "now" | "day" | "mine" | "room";
+export type View = "now" | "day" | "mine" | "room" | "about";
 export type Phase = "loading" | "demo" | "ready" | "local";
 
 /** Stored lists may have been tampered with (same-origin store apps): keep strings only. */
@@ -178,7 +178,7 @@ export class Controller {
             setInterval(() => (this.now = Date.now()), 30_000);
         }
         const v = this.params.get("view");
-        if (v === "now" || v === "day" || v === "mine" || v === "room") this.view = v;
+        if (v === "now" || v === "day" || v === "mine" || v === "room" || v === "about") this.view = v;
 
         const unset = (x: string | null) => (x && !x.startsWith("$") ? x : null);
         const urlMe = unset(this.params.get("matrix_user_id")) ?? unset(this.params.get("userId"));

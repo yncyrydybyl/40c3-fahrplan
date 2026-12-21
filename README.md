@@ -38,6 +38,7 @@ stars stay in your browser. To just look at it: <https://40c3-widget.datanauten.
   room** (on by default) and **Post my picks to the chat** as a normal message.
 - **Room**: what is popular among the people in the room, and each person's list with the
   talks you have in common.
+- **About** (link in the footer): what the widget does, its version and where the source is.
 - **Shared through the room itself**: no server of its own, no account, no tracking. Picks are
   Matrix events in the room (encrypted in an encrypted room when sent as timeline events).
 - **Live schedule**: fetched from the CCC's API on load and every 15 minutes, with a copy built
