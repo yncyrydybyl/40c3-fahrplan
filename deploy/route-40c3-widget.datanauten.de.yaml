@@ -1,0 +1,41 @@
+# https://40c3-widget.datanauten.de/ — the widget on a datanauten.de host of its own.
+#
+# No second copy of the bundle: the Route points at the store (Service marcade-store in
+# namespace marcade) and rewrites every path into the newest release, so
+#   https://40c3-widget.datanauten.de/            -> marcade.store/apps/de.minagawa.40c3-fahrplan/latest/
+#   https://40c3-widget.datanauten.de/assets/x.js -> …/latest/assets/x.js
+# A store release (catalog MR + deploy:live) therefore moves this host as well. The bundle
+# uses relative asset paths (vite base "./"), so it runs at the root.
+#
+# DNS: *.datanauten.de is already a CNAME to lb.astra.dtn10.de (the Astra router).
+# TLS: cert-manager openshift-routes, ClusterIssuer letsencrypt (HTTP-01), as the
+# Player's marcade.datanauten.de. Plain HTTP is not served (None, not Redirect): a
+# Redirect policy shadows the ACME solver (store deploy/README.md, "First TLS issuance"),
+# and widgets are only ever framed over https.
+#
+#   oc -n marcade apply -f deploy/route-40c3-widget.datanauten.de.yaml
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: w-40c3-widget-datanauten
+  namespace: marcade
+  labels:
+    app.kubernetes.io/part-of: marcade-store
+    app.kubernetes.io/name: 40c3-fahrplan
+  annotations:
+    cert-manager.io/issuer-kind: ClusterIssuer
+    cert-manager.io/issuer-name: letsencrypt
+    haproxy.router.openshift.io/rewrite-target: /apps/de.minagawa.40c3-fahrplan/latest/
+spec:
+  host: 40c3-widget.datanauten.de
+  path: /
+  to:
+    kind: Service
+    name: marcade-store
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: None
+  wildcardPolicy: None

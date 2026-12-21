@@ -114,6 +114,19 @@ from the echo of its first send. Also: `view=now|day|mine|room`, and
 `now=2026-12-28T14:00:00+01:00` to pretend it is another time (demos, tests).
 Opened outside a client it runs as a demo with four made-up people.
 
+## Where it is hosted
+
+- `https://marcade.store/apps/de.minagawa.40c3-fahrplan/<version>/` (and `latest/`): the
+  Marcade store, released through its catalog.
+- `https://40c3-widget.datanauten.de/`: always the newest store release, through one
+  OpenShift Route on the store's Service that rewrites into `latest/`
+  ([`deploy/route-40c3-widget.datanauten.de.yaml`](deploy/route-40c3-widget.datanauten.de.yaml),
+  applied with `oc -n marcade apply -f …`). To add it to a room in Element:
+
+  ```
+  /addwidget https://40c3-widget.datanauten.de/#/?userId=$matrix_user_id&theme=$org.matrix.msc2873.client_theme
+  ```
+
 ## Develop
 
 ```bash
