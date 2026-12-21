@@ -42,10 +42,13 @@ export interface Bridge {
     readSelf?(): Promise<{ id: string; content: Record<string, unknown> } | null>;
     /**
      * Rewrites our own widget event with `name` (and, if the host lets us upload, `avatar` as
-     * avatar_url), keeping everything else. Asks the user for exactly that permission first.
-     * False when refused.
+     * avatar_url), keeping everything else. Asks the user for exactly that permission first,
+     * then re-reads the event and writes only if `accept` still approves of it (an admin may
+     * have changed it while the prompt was open). False when refused or not accepted.
      */
-    fixSelf?(content: Record<string, unknown>, name: string, avatar: () => Promise<Blob>): Promise<boolean>;
+    fixSelf?(name: string, avatar: () => Promise<Blob>, accept: (content: Record<string, unknown>) => boolean): Promise<boolean>;
+    /** Fresh room state of one type straight from the host (legacy), for read-modify-write. */
+    readState?(type: string): Promise<RoomEvent[]>;
 }
 
 /**

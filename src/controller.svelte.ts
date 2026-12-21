@@ -5,6 +5,19 @@ import { initialTheme, readParams } from "./params";
 import { demoPicks, DEMO_NAMES } from "./demo";
 import { picksMessage } from "./message";
 
+/** Where this widget is served; its own widget event must point at one of these. */
+const OUR_ORIGINS = ["https://40c3-widget.datanauten.de/", "https://marcade.store/apps/de.minagawa.40c3-fahrplan/"];
+function isOurWidget(content: Record<string, unknown>): boolean {
+    const url = content.url;
+    if (typeof url !== "string") return false;
+    try {
+        const u = new URL(url);
+        return OUR_ORIGINS.some((o) => (u.origin + u.pathname).startsWith(o));
+    } catch {
+        return false;
+    }
+}
+
 export const CONFERENCE = "40c3";
 export const LIVE_URL = "https://api.events.ccc.de/congress/2026/schedule.json";
 const REFRESH_MS = 15 * 60_000;
@@ -26,6 +39,11 @@ interface PowerLevels {
 
 export type View = "now" | "day" | "mine" | "room";
 export type Phase = "loading" | "demo" | "ready" | "local";
+
+/** Stored lists may have been tampered with (same-origin store apps): keep strings only. */
+function strings(v: unknown): string[] {
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
 
 function load<T>(k: string, fallback: T): T {
     try {
@@ -62,7 +80,7 @@ export class Controller {
     person = $state<string | null>(null); // room view: one person's list
 
     /** My favourites, kept locally and mirrored into the room. */
-    mine = $state(new Set<string>(load<string[]>("mine", [])));
+    mine = $state(new Set<string>(strings(load<unknown>("mine", []))));
     mineAt = load<number>("mineAt", 0);
     share = $state(load<boolean>("share", true));
 
@@ -163,7 +181,9 @@ export class Controller {
         if (v === "now" || v === "day" || v === "mine" || v === "room") this.view = v;
 
         const unset = (x: string | null) => (x && !x.startsWith("$") ? x : null);
-        this.me = unset(this.params.get("matrix_user_id")) ?? unset(this.params.get("userId")) ?? load<string>("me", "");
+        const urlMe = unset(this.params.get("matrix_user_id")) ?? unset(this.params.get("userId"));
+        if (urlMe) this.becomeAccount(urlMe);
+        else this.me = load<string>("me", "");
 
         // Schedule: the bundled snapshot at once, the live one when it answers.
         const snapshot = import("./data/schedule.json").then((m) => this.setSchedule(m.default as unknown as RawSchedule, false));
@@ -197,8 +217,7 @@ export class Controller {
         this.bridge = bridge;
         this.protocol = bridge.protocol;
         if (bridge.me) {
-            this.me = bridge.me;
-            save("me", bridge.me);
+            this.becomeAccount(bridge.me);
         }
         this.syncGrants();
         if (!this.canReadRoom && !this.canSend) {
@@ -224,14 +243,21 @@ export class Controller {
         const self = await bridge.readSelf();
         if (!self) return;
         const { id, content } = self;
-        if (content.name === WIDGET_NAME && typeof content.avatar_url === "string" && content.avatar_url.startsWith("mxc://")) return;
+        // Only the name triggers it (the icon comes along): an admin who refuses the upload is not
+        // asked again by every other admin. And only for a widget event that points at us.
+        if (content.name === WIDGET_NAME || !isOurWidget(content)) return;
         const pl = this.powerLevels;
         if (this.level(this.me) < (pl.events?.[WIDGETS_TYPE] ?? pl.state_default ?? 50)) return;
-        const asked = load<string[]>("fixAsked", []);
+        const asked = strings(load<unknown>("fixAsked", []));
         if (asked.includes(id)) return;
         save("fixAsked", [...asked, id].slice(-20));
         try {
-            await bridge.fixSelf(content, WIDGET_NAME, async () => (await fetch(new URL("./avatar.png", location.href))).blob());
+            const type = content.type;
+            await bridge.fixSelf(
+                WIDGET_NAME,
+                async () => (await fetch(new URL("./avatar.png", location.href))).blob(),
+                (fresh) => fresh.type === type && fresh.name !== WIDGET_NAME && isOurWidget(fresh),
+            );
         } catch {
             /* best effort; the widget works under any name */
         }
@@ -271,11 +297,13 @@ export class Controller {
 
     private take(events: RoomEvent[]): void {
         this.syncGrants(); // MSC4412 hosts may grant or revoke at any time
+        const horizon = Date.now() + 86_400_000;
         for (const e of events) {
             if (!e || typeof e !== "object") continue;
+            // An event "from the future" would pin itself as the newest for good.
+            if (typeof e.origin_server_ts !== "number" || e.origin_server_ts > horizon) continue;
             if (!this.me && e.sender && this.sentIds.has(e.event_id)) {
-                this.me = e.sender;
-                save("me", e.sender);
+                this.becomeAccount(e.sender);
             }
             if (e.type === "m.room.member" && e.state_key) {
                 const seen = this.namesAt.get(e.state_key) ?? -Infinity;
@@ -293,10 +321,29 @@ export class Controller {
                 this.powerLevels = e.content as PowerLevels;
             }
         }
-        if (this.picks.add(events)) {
+        if (this.picks.add(events.filter((e) => e && typeof e.origin_server_ts === "number" && e.origin_server_ts <= horizon))) {
             this.picksVersion = this.picks.version;
             if (this.phase === "ready") this.adoptMine();
         }
+    }
+
+    /**
+     * Stars belong to a Matrix account, not to the browser: when another account opens the
+     * widget here, the previous account's list is put aside (not published into this one's rooms).
+     */
+    private becomeAccount(user: string): void {
+        const last = load<string>("me", "");
+        if (last && last !== user) {
+            save(`mine@${last}`, [...this.mine]);
+            save(`mineAt@${last}`, this.mineAt);
+            const mine = load<unknown>(`mine@${user}`, []);
+            this.mine = new Set(Array.isArray(mine) ? mine.filter((x): x is string => typeof x === "string") : []);
+            this.mineAt = load<number>(`mineAt@${user}`, 0);
+            save("mine", [...this.mine]);
+            save("mineAt", this.mineAt);
+        }
+        this.me = user;
+        save("me", user);
     }
 
     private roomHasMine(): boolean {
@@ -317,7 +364,11 @@ export class Controller {
     }
 
     displayName(user: string): string {
-        return this.names.get(user) ?? user.replace(/^@/, "").split(":")[0];
+        const n = this.names.get(user);
+        if (!n) return user.replace(/^@/, "").split(":")[0];
+        // Anyone can call themselves "Ada": like Element, add the user id when names collide.
+        for (const [u, other] of this.names) if (u !== user && other === n) return `${n} (${user})`;
+        return n;
     }
 
     // ---------------------------------------------------------------- actions
@@ -425,7 +476,10 @@ export class Controller {
         try {
             // Element (legacy, MSC2974) and MSC4412 hosts ask the user once more; the Player cannot.
             if (!(await bridge.requestSetup())) throw new Error("the client did not allow changing room permissions");
-            const pl = this.powerLevels;
+            // Read-modify-write on the room's current power levels, not on what we last saw,
+            // and change exactly one entry.
+            const fresh = (await bridge.readState?.("m.room.power_levels"))?.find((e) => e.type === "m.room.power_levels" && e.state_key === "");
+            const pl = (fresh?.content as PowerLevels | undefined) ?? this.powerLevels;
             const content = { ...pl, events: { ...pl.events, [FAV_TYPE]: pl.users_default ?? 0 } };
             await bridge.sendState("m.room.power_levels", "", content as unknown as Record<string, unknown>);
             this.powerLevels = content;

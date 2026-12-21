@@ -37,5 +37,24 @@ describe("schedule", () => {
         expect(m.body).toContain("Day 1");
         expect(m.formatted_body).not.toMatch(/<script/);
         expect(m.formatted_body).toContain("<ul>");
+        // "@room" or a member's name in a talk title must not ping anyone.
+        expect(m["m.mentions"]).toEqual({});
+    });
+});
+
+describe("untrusted schedule fields", () => {
+    it("keeps only plain hex colours (they go into a style attribute)", async () => {
+        const { hexColor } = await import("./schedule");
+        expect(hexColor("#c892d6")).toBe("#c892d6");
+        expect(hexColor("#888; position:fixed; inset:0")).toBe("#888888");
+        expect(hexColor("red")).toBe("#888888");
+        expect(hexColor(undefined)).toBe("#888888");
+    });
+    it("keeps only https links", async () => {
+        const { httpsUrl } = await import("./schedule");
+        expect(httpsUrl("https://events.ccc.de/congress/2026/hub/event/x")).toBe("https://events.ccc.de/congress/2026/hub/event/x");
+        expect(httpsUrl("javascript:alert(1)")).toBeUndefined();
+        expect(httpsUrl("http://example.org/")).toBeUndefined();
+        expect(httpsUrl("not a url")).toBeUndefined();
     });
 });

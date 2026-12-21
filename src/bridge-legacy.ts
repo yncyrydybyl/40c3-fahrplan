@@ -43,6 +43,13 @@ export async function connectLegacy(params: Params, handlers: Handlers): Promise
     const has = (c: string) => approved.includes(c as Capability);
     const unset = (v: string | null) => (v && !v.startsWith("$") ? v : null);
 
+    const readSelf = async () => {
+        if (!has(selfCapability(EventDirection.Receive, widgetId))) return null;
+        const events = (await api.readStateEvents(WIDGETS_TYPE, undefined, widgetId).catch(() => [])) ?? [];
+        const own = events.find((e) => e.state_key === widgetId && e.type === WIDGETS_TYPE);
+        return own?.content && Object.keys(own.content).length ? { id: widgetId, content: own.content as Record<string, unknown> } : null;
+    };
+
     return {
         protocol: "legacy",
         me: unset(params.get("matrix_user_id")) ?? unset(params.get("userId")),
@@ -71,18 +78,19 @@ export async function connectLegacy(params: Params, handlers: Handlers): Promise
         async requestSetup() {
             return (await renegotiate([SETUP_CAPABILITY])).includes(SETUP_CAPABILITY);
         },
-        async readSelf() {
-            if (!has(selfCapability(EventDirection.Receive, widgetId))) return null;
-            const events = (await api.readStateEvents(WIDGETS_TYPE, undefined, widgetId).catch(() => [])) ?? [];
-            const own = events.find((e) => e.state_key === widgetId && e.type === WIDGETS_TYPE);
-            return own?.content && Object.keys(own.content).length ? { id: widgetId, content: own.content as Record<string, unknown> } : null;
+        readSelf,
+        async readState(type) {
+            return ((await api.readStateEvents(type).catch(() => [])) ?? []) as unknown as RoomEvent[];
         },
-        async fixSelf(content, name, avatar) {
+        async fixSelf(name, avatar, accept) {
             const send = selfCapability(EventDirection.Send, widgetId);
             const upload = MatrixCapabilities.MSC4039UploadFile as Capability;
             const got = await renegotiate([send, upload]);
             if (!got.includes(send)) return false;
-            const next: Record<string, unknown> = { ...content, name };
+            // Read again: the prompt may have been open for minutes.
+            const fresh = await readSelf();
+            if (!fresh || !accept(fresh.content)) return false;
+            const next: Record<string, unknown> = { ...fresh.content, name };
             if (got.includes(upload)) {
                 try {
                     next.avatar_url = (await api.uploadFile(await avatar())).content_uri;

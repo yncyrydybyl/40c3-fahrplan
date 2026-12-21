@@ -18,7 +18,7 @@ import {
 import { FAV_TYPE } from "./favs";
 
 export { readParams, initialTheme, type Params } from "./params";
-import type { Params } from "./params";
+import { onlyFromParent, type Params } from "./params";
 
 const room = (dir: EventDirection, type: string, msgtype?: string) =>
     (msgtype ? WidgetEventCapability.forRoomMessageEvent(dir, msgtype) : WidgetEventCapability.forRoomEvent(dir, type)).raw as Capability;
@@ -95,6 +95,7 @@ export async function connect(
         /* keep null */
     }
 
+    onlyFromParent(origin);
     const api = new WidgetApi(widgetId!, origin);
 
     // Every capability before start(): the Player has no MSC2974 renegotiation,

@@ -27,5 +27,7 @@ export function picksMessage(s: Schedule, talks: Talk[], now: number) {
         }
         html.push("</ul>");
     }
-    return { msgtype: "m.text", body: lines.join("\n"), format: "org.matrix.custom.html", formatted_body: html.join("") };
+    // Titles are partly written by participants ("…@HouseOfTea"): an explicit empty m.mentions
+    // keeps "@room" or a member's name in a title from pinging anyone.
+    return { msgtype: "m.text", body: lines.join("\n"), format: "org.matrix.custom.html", formatted_body: html.join(""), "m.mentions": {} };
 }

@@ -90,6 +90,21 @@ export function minutes(duration: string): number {
     return parts.reduceRight((sum, n, i, all) => sum + n * [1, 60, 1440][all.length - 1 - i], 0);
 }
 
+/** Colours go into a style attribute: only plain hex, so nothing else can ride along. */
+export function hexColor(c: unknown): string {
+    return typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c) ? c : "#888888";
+}
+
+/** Links to talks: https only. */
+export function httpsUrl(u: unknown): string | undefined {
+    if (typeof u !== "string" || !u) return undefined;
+    try {
+        return new URL(u).protocol === "https:" ? u : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export function parseSchedule(raw: RawSchedule): Schedule {
     const c = raw?.schedule?.conference;
     if (!c || !Array.isArray(c.days)) throw new Error("not a schedule.json");
@@ -117,7 +132,7 @@ export function parseSchedule(raw: RawSchedule): Schedule {
                     language: e.language || undefined,
                     abstract: e.abstract?.trim() || undefined,
                     description: e.description?.trim() || undefined,
-                    url: e.url || undefined,
+                    url: httpsUrl(e.url),
                     speakers: (e.persons ?? []).map((p) => p.public_name ?? p.name ?? "").filter(Boolean),
                     noRecord: !!e.do_not_record,
                 });
@@ -132,12 +147,12 @@ export function parseSchedule(raw: RawSchedule): Schedule {
         title: c.title,
         version: raw.schedule.version ?? "",
         timeZone: c.time_zone_name || "Europe/Berlin",
-        url: c.url,
+        url: httpsUrl(c.url),
         days: c.days
             .map((d) => ({ index: d.index, date: d.date, start: Date.parse(d.day_start), end: Date.parse(d.day_end) }))
             .sort((a, b) => a.index - b.index),
         rooms: (c.rooms ?? []).map((r) => ({ name: r.name, where: r.description_en?.trim() || undefined })),
-        tracks: new Map((c.tracks ?? []).map((t) => [t.name, t.color ?? "#888"])),
+        tracks: new Map((c.tracks ?? []).map((t) => [t.name, hexColor(t.color)])),
         talks,
         byId: new Map(talks.map((t) => [t.id, t])),
     };

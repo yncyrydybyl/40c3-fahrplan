@@ -190,10 +190,12 @@ Opened outside a client it runs as a demo with four made-up people.
 
 - `https://marcade.store/apps/de.minagawa.40c3-fahrplan/<version>/` (and `latest/`): the
   Marcade store, released through its catalog.
-- `https://40c3-widget.datanauten.de/`: always the newest store release, through one
-  OpenShift Route on the store's Service that rewrites into `latest/`
-  ([`deploy/route-40c3-widget.datanauten.de.yaml`](deploy/route-40c3-widget.datanauten.de.yaml),
-  applied with `oc -n marcade apply -f …`). To add it to a room in Element:
+- `https://40c3-widget.datanauten.de/`: always the newest store release, through a small nginx
+  in front of the store that serves exactly that one directory and rejects dot segments and
+  encoded slashes in the path
+  ([`deploy/40c3-widget.datanauten.de.yaml`](deploy/40c3-widget.datanauten.de.yaml),
+  `oc -n marcade apply -f …`). It is the widget's own origin: unlike `marcade.store/apps/…`, no
+  other store app shares it. To add it to a room in Element:
 
   ```
   /addwidget https://40c3-widget.datanauten.de/#/?userId=$matrix_user_id&theme=$org.matrix.msc2873.client_theme
@@ -210,6 +212,29 @@ pnpm test:e2e       # build + Playwright: a legacy mock client (test/e2e/index.h
 pnpm snapshot       # refresh the built-in schedule
 node scripts/shoot.mjs  # screenshots of the demo into shots/
 ```
+
+## Security
+
+A review on 2026-12-21 led to these protections (tests in `test/e2e/widget.spec.ts`):
+
+- **Only the embedding client may talk to the widget.** matrix-widget-api does not check who
+  sends a postMessage, so another widget in the room could have forged room state (for example
+  power levels that "Set up room" would then write back). The widget drops every message that
+  does not come from its parent window and, when known, its origin (`src/params.ts`).
+- **Read-modify-write on fresh state.** "Set up room" re-reads the power levels and changes one
+  entry. The name/icon fix re-reads its own widget event after the prompt and writes only if it
+  still points at this widget's addresses.
+- **Untrusted data stays data.** Track colours must be plain hex, talk links https; "Post my
+  picks" carries an empty `m.mentions`, so a title with "@room" pings nobody; events dated
+  more than a day ahead are ignored; colliding display names show the user id.
+- **Stars per account.** A second Matrix account in the same browser does not publish the
+  first one's stars.
+- **The datanauten.de host** serves one directory only (see above), with HSTS and nosniff.
+
+Known limits: all apps under `marcade.store/apps/` share one origin, so another store widget
+open in the same room could read this widget's local storage; prefer
+`https://40c3-widget.datanauten.de/`. Shared lists are room state or events: room state is not
+encrypted, even in an encrypted room, and old lists stay in the room's history.
 
 ## Design
 

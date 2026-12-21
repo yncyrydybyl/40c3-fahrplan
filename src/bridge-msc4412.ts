@@ -17,7 +17,7 @@
 import init, { WidgetApi } from "@matrix-widget-sdk/widget";
 import type { Bridge, Handlers } from "./bridge";
 import { FAV_TYPE, type RoomEvent } from "./favs";
-import type { Params } from "./params";
+import { onlyFromParent, type Params } from "./params";
 
 const NS = "org.matrix.mscXXXX"; // actions without an MSC of their own yet (see the SDK's parity.md)
 
@@ -46,6 +46,8 @@ export const MSC4412_CAPABILITIES: string[] = Object.entries(CAP)
 
 const PAGE = 100;
 const MAX_PAGINATIONS = 40; // a congress room's history, without walking a decade-old room to its start
+/** Every read_timeline call, cache pages included: a host that never runs dry cannot loop us. */
+const MAX_READS = 400;
 const ANSWER_MS = 60_000; // a human may be answering the capability prompt
 
 function themeOf(t: unknown): "light" | "dark" | null {
@@ -65,6 +67,7 @@ export async function connectMsc4412(params: Params, handlers: Handlers): Promis
             return null;
         }
     })();
+    onlyFromParent(parentOrigin && parentOrigin !== "null" ? parentOrigin : null);
     const api = WidgetApi.connectToParent(parentOrigin && parentOrigin !== "null" ? parentOrigin : "*");
 
     let allowed: string[] = [];
@@ -85,6 +88,7 @@ export async function connectMsc4412(params: Params, handlers: Handlers): Promis
 
     // History: the newest page from the cache, then older pages, paginating when the cache runs out.
     let oldest: string | undefined;
+    let restarts = 0;
     let paginationDone: (() => void) | null = null;
     api.onTimelineUpdate((u: { pagination?: { status?: string }; reset?: boolean } | null) => {
         if (u?.reset) oldest = undefined;
@@ -96,7 +100,7 @@ export async function connectMsc4412(params: Params, handlers: Handlers): Promis
             return { events: r.events ?? [], pagination: r.pagination ?? "idle" };
         } catch (e) {
             // The cursor was dropped from the cache (`event_not_cached`): start over from the newest.
-            if (oldest && /not_cached/.test(String((e as { code?: string })?.code ?? e))) {
+            if (oldest && restarts++ < 3 && /not_cached/.test(String((e as { code?: string })?.code ?? e))) {
                 oldest = undefined;
                 return readPage();
             }
@@ -107,7 +111,8 @@ export async function connectMsc4412(params: Params, handlers: Handlers): Promis
         if (!allowed.includes(CAP.readFav)) return;
         handlers.onHistory?.("reading");
         let paginations = 0;
-        for (;;) {
+        for (let reads = 0; ; reads++) {
+            if (reads >= MAX_READS) return handlers.onHistory?.("partial");
             const { events, pagination } = await readPage();
             if (events.length) {
                 handlers.onEvents(events);

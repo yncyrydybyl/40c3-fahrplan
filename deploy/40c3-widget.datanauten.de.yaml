@@ -1,0 +1,109 @@
+# https://40c3-widget.datanauten.de/ — the widget on a datanauten.de host of its own.
+#
+# A small nginx in front of the store (Service marcade-store, namespace marcade) that serves
+# exactly one directory, the newest release of the widget:
+#   https://40c3-widget.datanauten.de/            -> marcade-store/apps/de.minagawa.40c3-fahrplan/latest/
+#   https://40c3-widget.datanauten.de/assets/x.js -> …/latest/assets/x.js
+# A store release (catalog MR + deploy:live) therefore moves this host as well.
+#
+# Why not a Route with haproxy's rewrite-target (the first version): haproxy rewrites the raw
+# path, so /..%2F..%2F<other-app>/latest/ walked out of the widget's directory and served every
+# other store app, and the store itself, under this origin (security review, 2026-12-21). Here
+# nginx rejects dot segments and encoded slashes/dots/backslashes in the path with 400, and
+# proxies only its own normalised URI, which cannot leave the prefix.
+#
+# DNS: *.datanauten.de is a CNAME to lb.astra.dtn10.de. TLS: cert-manager openshift-routes,
+# ClusterIssuer letsencrypt (HTTP-01); plain HTTP is not served (None, not Redirect: Redirect
+# shadows the ACME solver).
+#
+#   oc -n marcade apply -f deploy/40c3-widget.datanauten.de.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: w-40c3-widget-nginx
+  namespace: marcade
+  labels: { app.kubernetes.io/name: w-40c3-widget, app.kubernetes.io/part-of: marcade-store }
+data:
+  default.conf: |
+    # The path as the client sent it, before nginx decodes it (the query may hold %2F legitimately:
+    # Element appends parentUrl there).
+    map $request_uri $raw_path {
+        "~^(?<p>[^?]*)" $p;
+    }
+    server {
+        listen 8080;
+        server_tokens off;
+        absolute_redirect off;
+
+        location = /healthz { access_log off; default_type text/plain; return 200 "ok\n"; }
+
+        location / {
+            if ($raw_path ~* "(\.\.|%2e|%2f|%5c)") { return 400; }
+            limit_except GET { deny all; }
+            proxy_pass http://marcade-store.marcade.svc:8080/apps/de.minagawa.40c3-fahrplan/latest/;
+            proxy_set_header Host marcade.store;
+            proxy_http_version 1.1;
+            proxy_redirect off;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+            add_header X-Content-Type-Options "nosniff" always;
+            add_header Referrer-Policy "no-referrer" always;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: w-40c3-widget
+  namespace: marcade
+  labels: { app.kubernetes.io/name: w-40c3-widget, app.kubernetes.io/part-of: marcade-store }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app.kubernetes.io/name: w-40c3-widget } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: w-40c3-widget, app.kubernetes.io/part-of: marcade-store }
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1-alpine
+          ports: [{ name: http, containerPort: 8080 }]
+          volumeMounts: [{ name: conf, mountPath: /etc/nginx/conf.d, readOnly: true }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          livenessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+      volumes:
+        - name: conf
+          configMap: { name: w-40c3-widget-nginx }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: w-40c3-widget
+  namespace: marcade
+  labels: { app.kubernetes.io/name: w-40c3-widget, app.kubernetes.io/part-of: marcade-store }
+spec:
+  selector: { app.kubernetes.io/name: w-40c3-widget }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: w-40c3-widget-datanauten
+  namespace: marcade
+  labels: { app.kubernetes.io/name: w-40c3-widget, app.kubernetes.io/part-of: marcade-store }
+  annotations:
+    cert-manager.io/issuer-kind: ClusterIssuer
+    cert-manager.io/issuer-name: letsencrypt
+spec:
+  host: 40c3-widget.datanauten.de
+  to: { kind: Service, name: w-40c3-widget, weight: 100 }
+  port: { targetPort: http }
+  tls: { termination: edge, insecureEdgeTerminationPolicy: None }
+  wildcardPolicy: None

@@ -220,3 +220,60 @@ test("a refused fix is not asked again", async ({ page }) => {
     await page.waitForTimeout(800);
     expect(await renegotiated(page)).toBeNull();
 });
+
+// Security review 2026-12-21, H1: matrix-widget-api does not check who posts to the widget.
+// A sibling frame (another widget in the room) forges power levels and a pick; the widget must
+// ignore both, and "Set up room" must write the room's real power levels with one change.
+test("messages from anything but the embedding window are ignored", async ({ page }) => {
+    const pl = ev("m.room.power_levels", { users: { [ME]: 100 }, users_default: 0, events: {}, state_default: 50 }, ME, { state_key: "" });
+    const w = await open(page, { state: [member(ME, "Me"), member(ADA, "Ada"), pl], events: [] }, { view: "room" });
+    await expect(w.getByRole("button", { name: "Set up room" })).toBeVisible();
+    const forged = { ...pl, event_id: "$forged", origin_server_ts: 1_766_000_000_500, content: { users: { [ME]: 100, "@mallory:evil.example": 100 }, users_default: 0, events: {}, state_default: 50 } };
+    const spoof = favEvent(ADA, [T3.guid]);
+    const js =
+        `const t=parent.frames[0];` +
+        `t.postMessage({api:"toWidget",widgetId:"test-widget",requestId:"evil1",action:"update_state",data:{state:${JSON.stringify([forged])}}},"*");` +
+        `t.postMessage({api:"toWidget",widgetId:"test-widget",requestId:"evil2",action:"send_event",data:${JSON.stringify(spoof)}},"*");`;
+    await page.evaluate((src) => {
+        const f = document.createElement("iframe");
+        f.src = "data:text/html," + encodeURIComponent(`<script>${src}<\/script>`);
+        document.body.appendChild(f);
+    }, js);
+    await page.waitForTimeout(800);
+    const widget = page.frameLocator("iframe").first(); // the attacker's frame is the second one
+    await expect(widget.locator(".people .chip", { hasText: "Ada" })).toHaveCount(0);
+    await widget.getByRole("button", { name: "Set up room" }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels").length).toBe(1);
+    const s = (await sent(page)).find((x) => x.type === "m.room.power_levels")!;
+    expect(s.content.users).toEqual({ [ME]: 100 });
+});
+
+test("an event dated in the future does not pin itself as the newest", async ({ page }) => {
+    const future = { ...favState(ADA, [T3.guid]), origin_server_ts: Date.now() + 10 * 86_400_000 };
+    const w = await open(page, { state: [member(ADA, "Ada"), member(ME, "Me"), power(), future], events: [] }, { view: "room" });
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(w.locator(".people .chip", { hasText: "Ada" })).toHaveCount(0);
+});
+
+test("the widget does not rename a widget event that points somewhere else", async ({ page }) => {
+    const state = [member(ME, "Me"), asAdmin(), ownWidget({ ...added, url: "https://evil.example/" })];
+    const w = await open(page, { state, events: [...state] });
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(800);
+    expect(await renegotiated(page)).toBeNull();
+});
+
+test("another account in the same browser does not publish the previous account's stars", async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem("de.minagawa.fahrplan.40c3.me", JSON.stringify("@other:example.org"));
+        localStorage.setItem("de.minagawa.fahrplan.40c3.mine", JSON.stringify(["private-pick"]));
+        localStorage.setItem("de.minagawa.fahrplan.40c3.mineAt", JSON.stringify(Date.now()));
+    });
+    const w = await open(page, room(), { view: "mine" });
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect((await sent(page)).filter((e) => e.type === FAV)).toHaveLength(0);
+    const kept = await page.frames()[1].evaluate(() => localStorage.getItem("de.minagawa.fahrplan.40c3.mine@@other:example.org"));
+    expect(JSON.parse(kept!)).toEqual(["private-pick"]);
+});
