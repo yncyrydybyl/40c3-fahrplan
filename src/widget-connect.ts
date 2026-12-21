@@ -44,6 +44,12 @@ export const CAPABILITIES: Capability[] = [
     room(EventDirection.Send, "m.room.message", "m.text"),
 ];
 
+/** Element's widget state type; our own event has state_key = our widget id. */
+export const WIDGETS_TYPE = "im.vector.modular.widgets";
+/** Read or write our own widget event and nothing else (`…#<widgetId>`, never other widgets). */
+export const selfCapability = (dir: EventDirection, widgetId: string) =>
+    WidgetEventCapability.forStateEvent(dir, WIDGETS_TYPE, widgetId).raw as Capability;
+
 /** Asked for only when an admin presses "Set up room" (MSC2974; Element asks again). */
 export const SETUP_CAPABILITY = state(EventDirection.Send, "m.room.power_levels");
 
@@ -95,6 +101,8 @@ export async function connect(
     // so requestCapability() after the handshake throws there. On Element a later
     // request works but costs the user a second consent prompt.
     for (const c of CAPABILITIES) api.requestCapability(c);
+    // Our own widget event, to see whether `/addwidget` left it with a URL for a name.
+    api.requestCapability(selfCapability(EventDirection.Receive, widgetId!));
 
     const ack = (ev: CustomEvent<IWidgetApiRequest>): void => {
         ev.preventDefault();

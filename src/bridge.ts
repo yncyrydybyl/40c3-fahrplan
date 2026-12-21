@@ -35,6 +35,17 @@ export interface Bridge {
     sendEvent(type: string, content: Record<string, unknown>): Promise<string | undefined>;
     /** Asks for the right to change power levels (only "Set up room"). Resolves with the answer. */
     requestSetup(): Promise<boolean>;
+    /**
+     * Our own widget event, where the host lets us read it (legacy hosts only): its id and content.
+     * Null when unknown.
+     */
+    readSelf?(): Promise<{ id: string; content: Record<string, unknown> } | null>;
+    /**
+     * Rewrites our own widget event with `name` (and, if the host lets us upload, `avatar` as
+     * avatar_url), keeping everything else. Asks the user for exactly that permission first.
+     * False when refused.
+     */
+    fixSelf?(content: Record<string, unknown>, name: string, avatar: () => Promise<Blob>): Promise<boolean>;
 }
 
 /**

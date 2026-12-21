@@ -9,6 +9,10 @@ export const CONFERENCE = "40c3";
 export const LIVE_URL = "https://api.events.ccc.de/congress/2026/schedule.json";
 const REFRESH_MS = 15 * 60_000;
 const PUBLISH_DELAY_MS = 1200;
+/** What the widget calls itself in the room's widget list (see fixIdentity). */
+export const WIDGET_NAME = "40C3 Fahrplan";
+/** Element's widget state type (kept here so the main chunk does not load matrix-widget-api). */
+const WIDGETS_TYPE = "im.vector.modular.widgets";
 
 const KEY = (k: string) => `de.minagawa.fahrplan.${CONFERENCE}.${k}`;
 
@@ -206,6 +210,31 @@ export class Controller {
         this.adoptMine();
         // Local stars from before the widget could write (or from another session) go out now.
         if (this.share && this.mine.size && !this.roomHasMine()) this.schedulePublish(this.history === "reading" ? 3000 : 0);
+        void this.fixIdentity();
+    }
+
+    /**
+     * `/addwidget` leaves the widget named after its URL and without an icon. If I may change
+     * the room's widgets, correct our own widget event once: name and avatar. Element asks
+     * for exactly that permission; a refusal is remembered for this widget and not asked again.
+     */
+    async fixIdentity(): Promise<void> {
+        const bridge = this.bridge;
+        if (!bridge?.readSelf || !bridge.fixSelf || !this.me || this.plAt === -Infinity) return;
+        const self = await bridge.readSelf();
+        if (!self) return;
+        const { id, content } = self;
+        if (content.name === WIDGET_NAME && typeof content.avatar_url === "string" && content.avatar_url.startsWith("mxc://")) return;
+        const pl = this.powerLevels;
+        if (this.level(this.me) < (pl.events?.[WIDGETS_TYPE] ?? pl.state_default ?? 50)) return;
+        const asked = load<string[]>("fixAsked", []);
+        if (asked.includes(id)) return;
+        save("fixAsked", [...asked, id].slice(-20));
+        try {
+            await bridge.fixSelf(content, WIDGET_NAME, async () => (await fetch(new URL("./avatar.png", location.href))).blob());
+        } catch {
+            /* best effort; the widget works under any name */
+        }
     }
 
     private syncGrants(): void {

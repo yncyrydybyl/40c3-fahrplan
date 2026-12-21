@@ -4,11 +4,32 @@
  * the favourites type (the host decides how far back: Element its loaded timeline, the Player
  * the newest ≤1000 events).
  */
-import type { Capability } from "matrix-widget-api";
+import { EventDirection, MatrixCapabilities, type Capability } from "matrix-widget-api";
 import type { Bridge, Handlers } from "./bridge";
 import { FAV_TYPE, type RoomEvent } from "./favs";
 import type { Params } from "./params";
-import { CAPABILITIES, SETUP_CAPABILITY, SHARING, connect } from "./widget-connect";
+import { CAPABILITIES, SETUP_CAPABILITY, SHARING, WIDGETS_TYPE, connect, selfCapability } from "./widget-connect";
+
+/** Asks for more capabilities after the handshake (MSC2974); resolves with what the host approved. */
+function renegotiateWith(api: import("matrix-widget-api").WidgetApi) {
+    return async (caps: Capability[]): Promise<string[]> => {
+        const answer = new Promise<string[]>((resolve) => {
+            const timer = setTimeout(() => resolve([]), 120_000);
+            api.once("action:notify_capabilities", (ev: CustomEvent<{ data: { approved?: string[] } }>) => {
+                clearTimeout(timer);
+                resolve(ev.detail.data.approved ?? []);
+            });
+        });
+        // Element asks the user once more; the Player cannot renegotiate (throws or never answers).
+        api.requestCapabilities(caps);
+        try {
+            await api.updateRequestedCapabilities();
+        } catch {
+            return [];
+        }
+        return answer;
+    };
+}
 
 export async function connectLegacy(params: Params, handlers: Handlers): Promise<Bridge | null> {
     const conn = await connect(params, {
@@ -17,7 +38,8 @@ export async function connectLegacy(params: Params, handlers: Handlers): Promise
         onTheme: (name) => handlers.onTheme?.(name.startsWith("dark") ? "dark" : "light"),
     });
     if (!conn) return null;
-    const { api, approved } = conn;
+    const { api, approved, widgetId } = conn;
+    const renegotiate = renegotiateWith(api);
     const has = (c: string) => approved.includes(c as Capability);
     const unset = (v: string | null) => (v && !v.startsWith("$") ? v : null);
 
@@ -47,17 +69,29 @@ export async function connectLegacy(params: Params, handlers: Handlers): Promise
             return (await api.sendRoomEvent(type, content)).event_id;
         },
         async requestSetup() {
-            const answer = new Promise<boolean>((resolve) => {
-                const timer = setTimeout(() => resolve(false), 120_000);
-                api.once("action:notify_capabilities", (ev: CustomEvent<{ data: { approved?: string[] } }>) => {
-                    clearTimeout(timer);
-                    resolve(!!ev.detail.data.approved?.includes(SETUP_CAPABILITY));
-                });
-            });
-            // MSC2974: Element asks the user once more; the Player cannot renegotiate.
-            api.requestCapabilities([SETUP_CAPABILITY]);
-            await api.updateRequestedCapabilities();
-            return answer;
+            return (await renegotiate([SETUP_CAPABILITY])).includes(SETUP_CAPABILITY);
+        },
+        async readSelf() {
+            if (!has(selfCapability(EventDirection.Receive, widgetId))) return null;
+            const events = (await api.readStateEvents(WIDGETS_TYPE, undefined, widgetId).catch(() => [])) ?? [];
+            const own = events.find((e) => e.state_key === widgetId && e.type === WIDGETS_TYPE);
+            return own?.content && Object.keys(own.content).length ? { id: widgetId, content: own.content as Record<string, unknown> } : null;
+        },
+        async fixSelf(content, name, avatar) {
+            const send = selfCapability(EventDirection.Send, widgetId);
+            const upload = MatrixCapabilities.MSC4039UploadFile as Capability;
+            const got = await renegotiate([send, upload]);
+            if (!got.includes(send)) return false;
+            const next: Record<string, unknown> = { ...content, name };
+            if (got.includes(upload)) {
+                try {
+                    next.avatar_url = (await api.uploadFile(await avatar())).content_uri;
+                } catch {
+                    /* the name alone is still worth fixing */
+                }
+            }
+            await api.sendStateEvent(WIDGETS_TYPE, widgetId, next);
+            return true;
         },
     };
 }

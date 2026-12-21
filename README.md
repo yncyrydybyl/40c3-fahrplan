@@ -166,8 +166,17 @@ Legacy strings below; the MSC4412 ones are the same set in the new naming
 | `receive.state_event:m.room.power_levels` | which route your list takes; whether to offer Set up room |
 | `send.event:m.room.message#m.text` | Post my picks to the chat |
 | `send.state_event:m.room.power_levels` | only on **Set up room**, asked separately |
+| `receive.state_event:im.vector.modular.widgets#<widgetId>` | its own widget event only, to see whether it still has the name `/addwidget` gave it |
+| `send.state_event:im.vector.modular.widgets#<widgetId>`, `org.matrix.msc4039.upload_file` | asked only of someone who may change the room's widgets, once, when the widget's name or icon is wrong; see below |
 
 Refuse all of them and it is a personal Fahrplan with stars in the browser.
+
+**Name and icon.** `/addwidget` leaves a widget named after its URL and without an icon. When
+someone who may change the room's widgets opens it, the widget asks once for permission to
+correct its own widget event: name "40C3 Fahrplan" and the icon (uploaded to the media
+repository). Everything else in the event stays as it was; it never touches other widgets.
+A refusal is remembered in that browser and not asked again. Legacy hosts only (Element):
+the Player cannot ask twice, and MSC4411 hosts take the name from the `m.widget` event.
 
 ## URL parameters (fragment)
 
@@ -201,6 +210,15 @@ pnpm test:e2e       # build + Playwright: a legacy mock client (test/e2e/index.h
 pnpm snapshot       # refresh the built-in schedule
 node scripts/shoot.mjs  # screenshots of the demo into shots/
 ```
+
+## Design
+
+Follows the [40C3 styleguide](https://events.ccc.de/congress/2026/infos/styleguide/) (CC0):
+Jersey 10 for headings, Hack for text, the key colours `#75B54B`, `#DFEED5`, `#031202` with
+the eleven subcolours for avatars, and the square framed boxes of its "Interfaces" pages, in a
+dark and a light variant. The fonts are bundled in `src/fonts/` with their licences (Jersey 10:
+SIL OFL 1.1; Hack: MIT, subset to Latin), because the CSP allows fonts from the widget's own
+origin only.
 
 ## License
 

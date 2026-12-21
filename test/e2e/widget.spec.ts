@@ -71,6 +71,8 @@ test("asks for exactly the capabilities the listing declares", async ({ page }) 
             "org.matrix.msc2762.receive.state_event:m.room.member",
             "org.matrix.msc2762.receive.state_event:m.room.power_levels",
             "org.matrix.msc2762.send.event:m.room.message#m.text",
+            // its own widget event only (name/avatar fix), never other widgets
+            "org.matrix.msc2762.receive.state_event:im.vector.modular.widgets#test-widget",
         ].sort(),
     );
 });
@@ -140,7 +142,7 @@ test("an admin sets up the room: one renegotiated capability, one power level", 
     const renegotiated = await page.evaluate(() => (window as unknown as { __RENEGOTIATED__: string[] }).__RENEGOTIATED__);
     // The SDK re-sends the whole requested set; the only new one is the power-levels write.
     expect(renegotiated).toContain("org.matrix.msc2762.send.state_event:m.room.power_levels");
-    expect(renegotiated).toHaveLength(9);
+    expect(renegotiated).toHaveLength(10);
     const s = (await sent(page)).find((x) => x.type === "m.room.power_levels")!;
     expect(s.content.events).toEqual({ "m.room.name": 50, [FAV]: 0 });
     expect(s.content.users).toEqual({ [ME]: 100 });
@@ -162,4 +164,59 @@ test("my list from another device wins over an older local one", async ({ page }
     const w = await open(page, { state: r.state, events: r.events }, { view: "mine" });
     await expect(w.locator("li.talk")).toHaveCount(1);
     await expect(w.locator("li.talk")).toContainText(T2.title);
+});
+
+// `/addwidget` names the widget after its URL and gives it no icon. An admin's widget fixes
+// its own widget event once; nobody else is asked, and nothing else in the event changes.
+const WIDGETS = "im.vector.modular.widgets";
+const ownWidget = (content: Record<string, unknown>) => ev(WIDGETS, content, ME, { state_key: "test-widget" });
+const asAdmin = () => ev("m.room.power_levels", { users: { [ME]: 100 }, users_default: 0, events: {}, state_default: 50 }, ME, { state_key: "" });
+const added = { type: "m.custom", url: "https://40c3-widget.datanauten.de/#/?userId=$matrix_user_id", name: "Custom", data: { keep: 1 } };
+const renegotiated = (page: Page) => page.evaluate(() => (window as unknown as { __RENEGOTIATED__: string[] | null }).__RENEGOTIATED__);
+
+test("an admin's widget gives itself its name and icon, keeping the rest of its event", async ({ page }) => {
+    const state = [member(ME, "Me"), asAdmin(), ownWidget(added)];
+    await open(page, { state, events: [...state] });
+    // The SDK re-sends the whole requested set; new are exactly these two.
+    await expect.poll(() => renegotiated(page)).toEqual(
+        expect.arrayContaining([`org.matrix.msc2762.send.state_event:${WIDGETS}#test-widget`, "org.matrix.msc4039.upload_file"]),
+    );
+    expect((await renegotiated(page))!.filter((c) => c.includes(WIDGETS))).toEqual([
+        `org.matrix.msc2762.receive.state_event:${WIDGETS}#test-widget`,
+        `org.matrix.msc2762.send.state_event:${WIDGETS}#test-widget`,
+    ]);
+    await expect.poll(async () => (await sent(page)).filter((e) => e.type === WIDGETS).length).toBe(1);
+    const fix = (await sent(page)).find((e) => e.type === WIDGETS)!;
+    expect(fix.state_key).toBe("test-widget");
+    expect(fix.content).toEqual({ ...added, name: "40C3 Fahrplan", avatar_url: "mxc://example.org/uploaded-1" });
+    const png = await page.evaluate(() => Array.from((window as unknown as { __UPLOADS__: Uint8Array[] }).__UPLOADS__[0].slice(0, 4)));
+    expect(png).toEqual([0x89, 0x50, 0x4e, 0x47]);
+});
+
+test("a member who may not change widgets is not asked", async ({ page }) => {
+    const state = [member(ME, "Me"), power(), ownWidget(added)];
+    const w = await open(page, { state, events: [...state] });
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(800);
+    expect(await renegotiated(page)).toBeNull();
+});
+
+test("a widget that already has its name and icon asks nothing", async ({ page }) => {
+    const state = [member(ME, "Me"), asAdmin(), ownWidget({ ...added, name: "40C3 Fahrplan", avatar_url: "mxc://example.org/icon" })];
+    const w = await open(page, { state, events: [...state] });
+    await expect(w.getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(800);
+    expect(await renegotiated(page)).toBeNull();
+});
+
+test("a refused fix is not asked again", async ({ page }) => {
+    const state = [member(ME, "Me"), asAdmin(), ownWidget(added)];
+    await open(page, { state, events: [...state], denySend: true });
+    await expect.poll(() => renegotiated(page)).not.toBeNull();
+    expect((await sent(page)).filter((e) => e.type === WIDGETS)).toHaveLength(0);
+    await page.evaluate(() => ((window as unknown as { __RENEGOTIATED__: null }).__RENEGOTIATED__ = null));
+    await page.reload();
+    await expect(page.frameLocator("iframe").getByRole("heading", { name: /Fahrplan/ })).toBeVisible();
+    await page.waitForTimeout(800);
+    expect(await renegotiated(page)).toBeNull();
 });
