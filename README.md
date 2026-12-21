@@ -66,9 +66,25 @@ Until a client ships the new host, the widget runs on the legacy path everywhere
 API, its MSCs, tooling and documentation forward: a monthly meeting, a "widget clinic" in
 between, and the room
 [#widgets-working-group:matrix.org](https://matrix.to/#/#widgets-working-group:matrix.org).
-Its launch is covered in
-[This Week in Matrix, 2026-12-11](https://matrix.org/blog/2026/12/11/this-week-in-matrix-2026-12-11/).
+It was announced in
+[This Week in Matrix, 2026-11-06](https://matrix.org/blog/2026/11/06/this-week-in-matrix-2026-11-06/)
+and presented in Matrix Live S13E19
+([TWIM 2026-12-11](https://matrix.org/blog/2026/12/11/this-week-in-matrix-2026-12-11/)).
 Feedback from this widget on the new API goes there.
+
+## Which clients run it
+
+| Client | |
+|---|---|
+| Element Web / Desktop | yes, everything (tested against a mock of its widget API) |
+| [Marcade Player](https://marcade.store) | yes; no **Set up room** (it cannot ask for a new permission later), reads the newest 1000 events |
+| [Commet](https://commet.chat) 0.5+, Vommet | have Widgets API support since autumn 2026 (TWIM 2026-09-25, 2026-10-16); not tested yet |
+| Element X, classic Element Android/iOS, FluffyChat, Nheko | no room widgets (Element X only runs Element Call); open the link in the phone's browser instead |
+| Cinny | runs Element Call as a widget, no general room widgets |
+| Robrix | widget support planned, as a testbed of the Widgets WG (TWIM 2026-12-18) |
+
+In a browser without a client the page is a demo; embedded with every permission refused it is a
+personal Fahrplan whose stars stay in that browser.
 
 ## Two widget APIs
 
