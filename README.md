@@ -1,27 +1,74 @@
-# 40C3 Fahrplan
+# 40C3 Fahrplan — a Matrix widget
 
-A Matrix widget with the schedule of the 40th Chaos Communication Congress
-(27–30 December 2026), for a room of people who go together. Star the
-talks you want to see, see what everyone else in the room starred, and post
-your list to the chat. Unofficial; data from
+The schedule of the 40th Chaos Communication Congress (27–30 December 2026) as an
+app inside a Matrix room. Star the talks you want to see, see what everyone else in the room
+starred, and post your list to the chat. Unofficial; data from
 [fahrplan.events.ccc.de](https://fahrplan.events.ccc.de/congress/2026/fahrplan/).
 
-## Views
+![The schedule view: one day, grouped by start time, a talk opened with its abstract, the avatars of people in the room who starred a talk](docs/schedule.png)
 
-- **Now**: per stage, the talk running now (with a progress bar) and the next
-  one, and your next picks on top. Before the congress, a countdown.
-- **Schedule**: one day at a time, grouped by start time; search over titles,
-  speakers and rooms (across all days), a track filter, and "starred in this
-  room" to see only what the group picked. Tap a title for the abstract,
-  description and a link to the talk's Hub page.
-- **My picks**: your stars by day, with overlaps marked; **Share my picks with
-  the room** (on by default) and **Post my picks to the chat**.
-- **Room**: what is popular among the people in the room, and each person's
-  list with the talks you have in common.
+<p>
+  <img src="docs/now-phone.png" width="300" alt="The Now view on a phone: per stage the running talk with a progress bar and the next one">
+  <img src="docs/room-dark.png" width="520" alt="The Room view in dark mode: the talks starred in the room, most popular first, with who starred them">
+</p>
 
-Small coloured dots on a talk show who in the room starred it.
+The screenshots show the widget's demo mode (four made-up people), which is what you get when you
+open the page outside a Matrix client.
 
-All times are the congress' time zone (Europe/Berlin), whatever the viewer's is.
+## Use it
+
+In a room in Element Web or Desktop, type:
+
+```
+/addwidget https://40c3-widget.datanauten.de/#/?userId=$matrix_user_id&theme=$org.matrix.msc2873.client_theme
+```
+
+or open it from the [Marcade store](https://marcade.store/de.minagawa.40c3-fahrplan/). Element asks
+which permissions the widget may have; refuse them all and it is still a personal Fahrplan whose
+stars stay in your browser. To just look at it: <https://40c3-widget.datanauten.de/> (demo mode).
+
+## Features
+
+- **Now**: per stage, the talk running now with a progress bar, and the next one; your next
+  picks on top. Before the congress, a countdown.
+- **Schedule**: one day at a time, grouped by start time. Search across titles, speakers and
+  rooms on all days, a track filter, and "starred in this room" to see only what the group picked.
+  Tap a title for the abstract and a link to the talk in the Hub.
+- **My picks**: your stars by day, with overlapping talks marked. **Share my picks with the
+  room** (on by default) and **Post my picks to the chat** as a normal message.
+- **Room**: what is popular among the people in the room, and each person's list with the
+  talks you have in common.
+- **Shared through the room itself**: no server of its own, no account, no tracking. Picks are
+  Matrix events in the room (encrypted in an encrypted room when sent as timeline events).
+- **Live schedule**: fetched from the CCC's API on load and every 15 minutes, with a copy built
+  in, so it works offline and when the API is slow.
+- **Both widget APIs**: today's `matrix-widget-api` (Element, Marcade Player) and the proposed
+  new widget API (MSC4411 + MSC4412), picked automatically from how the host loads it.
+- Light and dark theme from the client; layouts from phone to desktop.
+
+## Status of the new widget API
+
+Matrix widgets are being reworked. This widget already speaks the proposed new API through
+toger5's [`matrix-widget-sdk`](https://github.com/toger5/matrix-widget-sdk), so it can serve as
+a real-world test case. Where things stand (December 2026):
+
+| Piece | Status |
+|---|---|
+| [MSC4411: Widget State Event](https://github.com/matrix-org/matrix-spec-proposals/pull/4411) (`m.widget`) | proposal, open |
+| [MSC4412: Widget Base postMessage API](https://github.com/matrix-org/matrix-spec-proposals/pull/4412) | proposal, open |
+| [element-web#35823](https://github.com/element-hq/element-web/pull/35823): MSC4412 widget host in Element Web | pull request, open |
+| [`@matrix-widget-sdk/widget`](https://www.npmjs.com/package/@matrix-widget-sdk/widget) (Rust → wasm), used here | 0.1 |
+
+Until a client ships the new host, the widget runs on the legacy path everywhere.
+
+**Widgets Working Group.** The Matrix.org Foundation's
+[Widgets Working Group](https://matrix.org/foundation/working-groups/widgets/) moves the widget
+API, its MSCs, tooling and documentation forward: a monthly meeting, a "widget clinic" in
+between, and the room
+[#widgets-working-group:matrix.org](https://matrix.to/#/#widgets-working-group:matrix.org).
+Its launch is covered in
+[This Week in Matrix, 2026-12-11](https://matrix.org/blog/2026/12/11/this-week-in-matrix-2026-12-11/).
+Feedback from this widget on the new API goes there.
 
 ## Two widget APIs
 
