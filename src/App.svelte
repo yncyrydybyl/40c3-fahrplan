@@ -98,6 +98,7 @@
 <main>
     <header>
         <div class="brand">
+            <img class="logo" src="./40c3-logo.svg" alt="" width="22" height="29" />
             <h1>{s ? s.acronym.toUpperCase() : "40C3"} Fahrplan</h1>
             <span class="muted small">unofficial · times in CET</span>
         </div>

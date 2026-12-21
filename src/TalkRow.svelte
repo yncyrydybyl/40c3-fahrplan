@@ -18,10 +18,12 @@
         const n = c.displayName(u);
         return (n.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
     }
-    function hue(u: string): number {
+    // Avatar colours from the 40C3 subcolours (all readable with dark ink).
+    const PAINT = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)", "var(--c8)", "var(--c10)"];
+    function paint(u: string): string {
         let h = 0;
-        for (const ch of u) h = (h * 31 + ch.charCodeAt(0)) % 360;
-        return h;
+        for (const ch of u) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+        return PAINT[h % PAINT.length];
     }
     const whoLabel = $derived(
         others.length === 0
@@ -70,7 +72,7 @@
     {#if others.length}
         <div class="who" title={whoLabel} aria-label={whoLabel}>
             {#each others.slice(0, 3) as u (u)}
-                <span class="dot" style:--h={hue(u)}>{initials(u)}</span>
+                <span class="dot" style:--p={paint(u)}>{initials(u)}</span>
             {/each}
             {#if others.length > 3}<span class="more">+{others.length - 3}</span>{/if}
         </div>
@@ -86,20 +88,20 @@
         padding: 8px 10px 8px 8px;
         border-left: 4px solid var(--track);
         background: var(--surface);
-        border-radius: 0 var(--radius) var(--radius) 0;
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--track);
     }
     .talk.over { opacity: 0.6; }
-    .talk.mine { background: var(--star-soft); }
+    .talk.mine { background: var(--star-soft); border-color: var(--frame); border-left-color: var(--track); }
     .star {
         border: 0;
         background: none;
         padding: 2px;
         width: 30px;
         height: 30px;
-        border-radius: 50%;
     }
     .star svg { width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
-    .star[aria-pressed="true"] svg { fill: var(--star); stroke: var(--star); }
+    .star[aria-pressed="true"] svg { fill: var(--star); stroke: var(--star-stroke); }
     .star:hover { background: var(--line); }
     .body { min-width: 0; }
     .title {
@@ -114,31 +116,30 @@
     }
     .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.8rem; }
     .day { margin-right: 4px; }
-    .name { font-weight: 600; line-height: 1.3; }
+    .name { font-weight: 700; line-height: 1.35; }
     .title:hover .name { text-decoration: underline; }
     .meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-    .room { font-weight: 600; color: var(--ink); }
-    .track i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--track); margin-right: 4px; }
+    .room { font-weight: 700; color: var(--ink); }
+    .track i { display: inline-block; width: 8px; height: 8px; background: var(--track); margin-right: 4px; }
     .speakers { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
     .clash { color: var(--warn); font-weight: 600; }
-    .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px; overflow: hidden; }
-    .bar span { display: block; height: 100%; background: var(--accent); }
+    .bar { height: 6px; border: 1px solid var(--frame); margin-top: 6px; overflow: hidden; }
+    .bar span { display: block; height: 100%; background: var(--c0); }
     .detail { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
     .subtitle { font-style: italic; }
-    .abstract { font-weight: 500; }
+    .abstract { font-weight: 700; }
     .description { white-space: pre-line; color: var(--ink); }
     .detail a { color: var(--accent); }
     .who { display: flex; align-items: center; padding-top: 4px; }
     .dot {
         width: 22px;
         height: 22px;
-        border-radius: 50%;
         display: grid;
         place-items: center;
         font-size: 0.7rem;
         font-weight: 700;
-        color: #fff;
-        background: hsl(var(--h) 55% 45%);
+        color: var(--cB);
+        background: var(--p);
         border: 2px solid var(--surface);
         margin-left: -6px;
     }
