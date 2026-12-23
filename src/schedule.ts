@@ -171,11 +171,17 @@ export function currentDay(s: Schedule, now: number): number {
     return now < s.days[0].start ? s.days[0].index : s.days[s.days.length - 1].index;
 }
 
+/** Lower case without accents: "Zając" finds "zajac". */
+const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+/** Letters and digits only: "harharlinks" finds "Har-Har Links", "matrixchats" "Matrix-Chats". */
+const squash = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "");
+
 export function matches(t: Talk, query: string): boolean {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     if (!q) return true;
-    const hay = [t.title, t.subtitle, t.room, t.track, t.type, t.code, ...t.speakers].join(" ").toLowerCase();
-    return q.split(/\s+/).every((w) => hay.includes(w));
+    const hay = fold([t.title, t.subtitle, t.room, t.track, t.type, t.code, ...t.speakers].join(" "));
+    const flat = squash(hay);
+    return q.split(/\s+/).every((w) => hay.includes(w) || (squash(w) !== "" && flat.includes(squash(w))));
 }
 
 /** Time and date in the congress' time zone, whatever the viewer's is. */

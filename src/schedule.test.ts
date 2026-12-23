@@ -58,3 +58,23 @@ describe("untrusted schedule fields", () => {
         expect(httpsUrl("not a url")).toBeUndefined();
     });
 });
+
+describe("search", () => {
+    const talk = {
+        title: "Wie und warum wir Matrix-Chats moderieren",
+        subtitle: "",
+        room: "distribute",
+        track: "Ethics, Society and Politics",
+        type: "Talk",
+        code: "X",
+        speakers: ["Har-Har Links", "Krzysztof Zając"],
+    } as unknown as Parameters<typeof matches>[0];
+    it("finds a speaker however they are written", () => {
+        for (const q of ["harharlinks", "Har-Har Links", "har har", "HARHAR", "zajac", "Zając"]) expect(matches(talk, q)).toBe(true);
+    });
+    it("joins words across hyphens and still needs every word", () => {
+        expect(matches(talk, "matrixchats moderieren")).toBe(true);
+        expect(matches(talk, "harharlinks fediverse")).toBe(false);
+        expect(matches(talk, "!!!")).toBe(false);
+    });
+});
