@@ -299,7 +299,8 @@
     {/if}
 
     <footer class="muted small">
-        {#if c.loadError}<span class="warn">{c.loadError}</span>{:else}{c.live ? "Live" : "Built-in"} Fahrplan{/if}
+        {#if c.loadError}<span class="warn">{c.loadError}</span>{:else}{c.live ? "Live" : "Built-in"} Fahrplan{#if c.fetchedAt && s}, updated {f.time(c.fetchedAt)}{/if}{/if}
+        · <button class="link" onclick={() => c.refresh()} disabled={c.refreshing}>{c.refreshing ? "Reloading…" : "Reload"}</button>
         · data: <a href="https://fahrplan.events.ccc.de/congress/2026/fahrplan/" target="_blank" rel="noopener noreferrer">fahrplan.events.ccc.de</a>
         · <button class="link" onclick={() => c.setView("about")}>About</button>
         {#if c.phase === "demo"} · demo, not in a room{:else if c.protocol === "msc4412"} · widget API: MSC4412{:else if c.protocol === "legacy"} · widget API: legacy{/if}

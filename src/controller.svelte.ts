@@ -302,14 +302,23 @@ export class Controller {
     }
 
     /** Fetches the live Fahrplan; keeps the current one on any failure. */
+    /** When the live Fahrplan last arrived, and whether a fetch is running (footer). */
+    fetchedAt = $state(0);
+    refreshing = $state(false);
+
     async refresh(): Promise<void> {
+        if (this.refreshing) return;
+        this.refreshing = true;
         try {
             const res = await fetch(LIVE_URL, { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             this.setSchedule((await res.json()) as RawSchedule, true);
             this.loadError = "";
+            this.fetchedAt = Date.now();
         } catch (e) {
             this.loadError = `Live schedule not reachable (${(e as Error).message}); showing the copy built into the widget.`;
+        } finally {
+            this.refreshing = false;
         }
     }
 

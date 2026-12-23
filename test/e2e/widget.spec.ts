@@ -341,3 +341,20 @@ test("Set up room can be cancelled, and undone afterwards", async ({ page }) => 
     const undo = (await sent(page)).filter((s) => s.type === "m.room.power_levels")[1];
     expect(undo.content.events).toEqual({ "m.room.message": 0 });
 });
+
+test("Reload fetches the Fahrplan again and shows when", async ({ page }) => {
+    let calls = 0;
+    await page.route("https://api.events.ccc.de/**", (r) => {
+        calls++;
+        return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(raw) });
+    });
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.addInitScript((f) => ((window as unknown as { __TEST_FIXTURE__: unknown }).__TEST_FIXTURE__ = f), { userId: ME, params: { userId: ME, now: NOW } });
+    await page.goto("/__test__/index.html");
+    const w = page.frameLocator("iframe");
+    await expect(w.locator("footer")).toContainText("Live Fahrplan, updated");
+    const before = calls;
+    await w.getByRole("button", { name: "Reload" }).click();
+    await expect.poll(() => calls).toBe(before + 1);
+    await expect(w.getByRole("button", { name: "Reload" })).toBeEnabled();
+});
