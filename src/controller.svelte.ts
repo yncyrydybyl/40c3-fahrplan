@@ -145,6 +145,26 @@ export class Controller {
         return this.level(this.me) >= (pl.events?.[FAV_TYPE] ?? pl.state_default ?? 50);
     });
 
+    /**
+     * Does the room let me send a favourites event at all? A moderated room (events_default above
+     * my level) refuses it on the server; no widget can get past that. Unknown power levels: yes.
+     */
+    roomLetsMeShare = $derived.by(() => {
+        if (!this.me || this.plAt === -Infinity) return true;
+        const pl = this.powerLevels;
+        const mine = this.level(this.me);
+        const timeline = mine >= (pl.events?.[FAV_TYPE] ?? pl.events_default ?? 0);
+        const state = mine >= (pl.events?.[FAV_TYPE] ?? pl.state_default ?? 50);
+        return timeline || state;
+    });
+
+    /** Does the room let me post a chat message? */
+    roomLetsMePost = $derived.by(() => {
+        if (!this.me || this.plAt === -Infinity) return true;
+        const pl = this.powerLevels;
+        return this.level(this.me) >= (pl.events?.["m.room.message"] ?? pl.events_default ?? 0);
+    });
+
     membersCanWriteState = $derived.by(() => {
         const pl = this.powerLevels;
         if (this.plAt === -Infinity) return true; // unknown: do not nag
@@ -319,6 +339,8 @@ export class Controller {
             if (e.type === "m.room.power_levels" && e.state_key === "" && e.origin_server_ts >= this.plAt) {
                 this.plAt = e.origin_server_ts;
                 this.powerLevels = e.content as PowerLevels;
+                // An admin may just have let members share (Set up room elsewhere): send what waited.
+                if (this.pending && this.phase === "ready") this.schedulePublish(0);
             }
         }
         if (this.picks.add(events.filter((e) => e && typeof e.origin_server_ts === "number" && e.origin_server_ts <= horizon))) {
@@ -418,6 +440,11 @@ export class Controller {
         if (!bridge) return;
         if (this.publishing) {
             this.schedulePublish();
+            return;
+        }
+        // Moderated room: the server would refuse it. Keep the stars local, say so in the UI, no error.
+        if (!this.roomLetsMeShare) {
+            this.pending = true;
             return;
         }
         this.publishing = true;

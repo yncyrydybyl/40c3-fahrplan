@@ -286,3 +286,20 @@ test("About explains the widget and links to its source", async ({ page }) => {
     await w.getByRole("button", { name: "Back to the Fahrplan" }).click();
     await expect(w.getByRole("heading", { name: "About" })).toHaveCount(0);
 });
+
+test("in a moderated room stars stay local with an explanation, and go out once members may share", async ({ page }) => {
+    const moderated = ev("m.room.power_levels", { users: { [ADA]: 100 }, users_default: 0, events_default: 50, events: {}, state_default: 50 }, ADA, { state_key: "" });
+    const w = await open(page, { state: [member(ADA, "Ada"), member(ME, "Me"), moderated], events: [] }, { view: "day" });
+    await w.getByRole("button", { name: `Add ${T1.title} to favourites` }).click();
+    await expect(w.getByText("This room is moderated")).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect((await sent(page)).filter((e) => e.type === FAV)).toHaveLength(0);
+    await expect(w.getByRole("alert")).toHaveCount(0);
+    await w.locator("nav .tab", { hasText: "My picks" }).click();
+    await expect(w.getByRole("button", { name: "Post my picks to the chat" })).toHaveCount(0);
+    // An admin presses Set up room in their client: the favourites type drops to the members' level.
+    const setUp = { ...moderated, event_id: "$pl2", origin_server_ts: moderated.origin_server_ts + 1000, content: { ...moderated.content, events: { [FAV]: 0 } } };
+    await page.evaluate((e) => (window as unknown as { __pushState: (e: unknown[]) => void }).__pushState([e]), setUp);
+    await expect.poll(async () => (await sent(page)).filter((e) => e.type === FAV).length).toBe(1);
+    await expect(w.getByText("This room is moderated")).toHaveCount(0);
+});

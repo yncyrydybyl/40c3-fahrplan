@@ -118,6 +118,15 @@
     {#if c.notice}<p class="banner ok" role="status">{c.notice} <button class="link" onclick={() => (c.notice = "")}>OK</button></p>{/if}
     {#if c.phase === "local"}
         <p class="banner">The room is not shared with this widget, so your stars stay in this browser.</p>
+    {:else if c.phase === "ready" && c.canSend && !c.roomLetsMeShare}
+        <p class="banner" role="status">
+            This room is moderated: you may not send anything here, so your stars stay in this browser.
+            {#if c.canSetUp}
+                <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> lets members share their picks; chat stays moderated.
+            {:else}
+                A room admin can press “Set up room” here to let members share picks (chat stays moderated), or open the widget in a room where you can post: your stars come along.
+            {/if}
+        </p>
     {/if}
 
     {#if c.view === "about"}
@@ -219,7 +228,7 @@
                     <h2>Day {day} <span class="muted small">{f.day(talks[0].start)}</span></h2>
                     <ul class="list">{#each talks as t (t.id)}<TalkRow {c} {t} clash={clashes.has(t.id)} />{/each}</ul>
                 {/each}
-                {#if c.canPost || c.phase === "demo"}
+                {#if (c.canPost && c.roomLetsMePost) || c.phase === "demo"}
                     <div class="row end"><button class="ghost" onclick={() => c.postPicks()}>Post my picks to the chat</button></div>
                 {/if}
             {/if}
