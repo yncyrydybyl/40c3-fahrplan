@@ -120,11 +120,12 @@
         <p class="banner">The room is not shared with this widget, so your stars stay in this browser.</p>
     {:else if c.phase === "ready" && c.canSend && !c.roomLetsMeShare}
         <p class="banner" role="status">
-            This room is moderated: you may not send anything here, so your stars stay in this browser.
+            This room is moderated: it does not let you share picks yet, so your stars stay in this browser.
             {#if c.canSetUp}
-                <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> lets members share their picks; chat stays moderated.
+                <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> lets members share them (changes one room permission; chat stays as it is).
             {:else}
-                A room admin can press “Set up room” here to let members share picks (chat stays moderated), or open the widget in a room where you can post: your stars come along.
+                A room admin can press “Set up room” here to let members share them.
+                {#if c.canPost && c.roomLetsMePost}Meanwhile, <b>Post my picks</b> (My picks) puts your list into the chat.{:else}Or open the widget in a room where you can post: your stars come along.{/if}
             {/if}
         </p>
     {/if}
