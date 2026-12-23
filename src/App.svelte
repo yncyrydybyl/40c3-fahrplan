@@ -115,14 +115,34 @@
     </header>
 
     {#if c.error}<p class="banner err" role="alert">{c.error}</p>{/if}
-    {#if c.notice}<p class="banner ok" role="status">{c.notice} <button class="link" onclick={() => (c.notice = "")}>OK</button></p>{/if}
+    {#if c.notice}<p class="banner ok" role="status">{c.notice} {#if c.lastSetup}<button class="link" onclick={() => c.undoSetup()}>Undo</button> · {/if}<button class="link" onclick={() => ((c.notice = ""), (c.lastSetup = null))}>OK</button></p>{/if}
+    {#if c.confirmingSetup}
+        {@const p = c.setupPreview}
+        <section class="confirm stack" aria-labelledby="setup-title">
+            <h2 id="setup-title">Set up room: what changes</h2>
+            <p>One room permission, and nothing else:</p>
+            <table>
+                <tbody>
+                    <tr><th scope="row">Event type</th><td><code>{p.type}</code> (this widget's picks)</td></tr>
+                    <tr><th scope="row">Needed to send it</th><td>level {p.eventNow === p.stateNow ? p.eventNow : `${p.eventNow} (message) / ${p.stateNow} (state)`} → <b>level {p.after}</b> (members' default)</td></tr>
+                </tbody>
+            </table>
+            <p><b>Members can then</b> share their picks: each person's list as one room-state entry under their own user id, which nobody else can overwrite, plus list updates in the timeline. A list holds only talk ids; room state is not encrypted.</p>
+            <p><b>Unchanged:</b> chat, reactions, invites, widgets, room settings and everyone's power levels.</p>
+            <p class="muted small">Your client asks once more whether the widget may change the room's permissions. Afterwards you can undo it here, or by hand: <code>/devtools</code> → Explore room state → <code>m.room.power_levels</code> → remove the <code>{p.type}</code> line.</p>
+            <div class="row">
+                <button class="ghost primary" onclick={() => c.setUpRoom()}>Change this permission</button>
+                <button class="ghost" onclick={() => (c.confirmingSetup = false)}>Cancel</button>
+            </div>
+        </section>
+    {/if}
     {#if c.phase === "local"}
         <p class="banner">The room is not shared with this widget, so your stars stay in this browser.</p>
     {:else if c.phase === "ready" && c.canSend && !c.roomLetsMeShare}
         <p class="banner" role="status">
             This room is moderated: it does not let you share picks yet, so your stars stay in this browser.
             {#if c.canSetUp}
-                <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> lets members share them (changes one room permission; chat stays as it is).
+                <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> lets members share them (changes one room permission; chat stays as it is).
             {:else}
                 A room admin can press “Set up room” here to let members share them.
                 {#if c.canPost && c.roomLetsMePost}Meanwhile, <b>Post my picks</b> (My picks) puts your list into the chat.{:else}Or open the widget in a room where you can post: your stars come along.{/if}
@@ -249,7 +269,7 @@
                             Members' picks stay visible only while they are recent in the room.
                         {/if}
                         {#if c.canSetUp}
-                            <button class="link" onclick={() => c.setUpRoom()}>Set up room</button> keeps everyone's picks as room state instead (changes one room permission).
+                            <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> keeps everyone's picks as room state instead (changes one room permission).
                         {:else}
                             A room admin can keep them as room state with “Set up room” here.
                         {/if}

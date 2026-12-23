@@ -124,6 +124,7 @@ test("Set up room asks for the power-levels write separately and lowers one leve
     const w = await open(page, { events: [member(ME, "Me"), power({ "m.room.name": 50 }, { [ME]: 100 })] }, { view: "room" });
     await expect(w.locator("footer")).toContainText("MSC4412");
     await w.getByRole("button", { name: "Set up room" }).click();
+    await w.getByRole("button", { name: "Change this permission" }).click();
     await expect.poll(() => host(page, (h) => h.requested.length)).toBeGreaterThan(1);
     const last = await host(page, (h) => h.requested[h.requested.length - 1]);
     expect(last).toContain(`widget:${NS}.send_event.state:m.room.power_levels`);

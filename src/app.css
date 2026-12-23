@@ -116,6 +116,12 @@ nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .roomblock h2 { margin-bottom: 4px; }
 
 .about { max-width: 70ch; }
+.confirm { border: 1px solid var(--frame); background: var(--surface); padding: 12px; max-width: 70ch; }
+.confirm table { border-collapse: collapse; }
+.confirm th, .confirm td { text-align: left; vertical-align: top; padding: 2px 12px 2px 0; }
+.confirm th { font-weight: 700; white-space: nowrap; }
+.confirm code { font-family: var(--font); word-break: break-all; }
+.ghost.primary { background: var(--tab-on); color: var(--tab-on-ink); border-color: var(--tab-on); }
 .about .features { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .about a, footer .link { color: var(--accent); }
 footer { margin-top: 10px; border-top: 1px solid var(--frame); padding-top: 8px; }

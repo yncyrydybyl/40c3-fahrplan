@@ -496,6 +496,23 @@ export class Controller {
         }
     }
 
+    /** "Set up room" shows what it would change before doing it. */
+    confirmingSetup = $state(false);
+    /** After a change: the previous value, for Undo (null = there was no entry for the type). */
+    lastSetup = $state<{ before: number | null } | null>(null);
+
+    /** What "Set up room" would change, from the power levels the widget has seen. */
+    setupPreview = $derived.by(() => {
+        const pl = this.powerLevels;
+        const explicit = pl.events?.[FAV_TYPE];
+        return {
+            type: FAV_TYPE,
+            stateNow: explicit ?? pl.state_default ?? 50,
+            eventNow: explicit ?? pl.events_default ?? 0,
+            after: pl.users_default ?? 0,
+        };
+    });
+
     /** Lets every member write the durable copy: the one change to room settings this widget makes. */
     async setUpRoom(): Promise<void> {
         const bridge = this.bridge;
@@ -507,14 +524,39 @@ export class Controller {
             // and change exactly one entry.
             const fresh = (await bridge.readState?.("m.room.power_levels"))?.find((e) => e.type === "m.room.power_levels" && e.state_key === "");
             const pl = (fresh?.content as PowerLevels | undefined) ?? this.powerLevels;
+            const before = pl.events?.[FAV_TYPE] ?? null;
             const content = { ...pl, events: { ...pl.events, [FAV_TYPE]: pl.users_default ?? 0 } };
             await bridge.sendState("m.room.power_levels", "", content as unknown as Record<string, unknown>);
             this.powerLevels = content;
-            this.notice = "Done: everyone's favourites now stay visible to the whole room.";
+            this.lastSetup = { before };
+            this.confirmingSetup = false;
+            this.notice = `Done: members may now send ${FAV_TYPE} (level ${content.events[FAV_TYPE]}), so everyone's picks stay visible to the whole room. Nothing else changed.`;
             this.error = "";
             this.schedulePublish(0);
         } catch (e) {
             this.error = `Setting up the room failed: ${(e as Error).message}`;
+        }
+    }
+
+    /** Puts the one entry back as it was before "Set up room" (same read-modify-write). */
+    async undoSetup(): Promise<void> {
+        const bridge = this.bridge;
+        const last = this.lastSetup;
+        if (!bridge || !last) return;
+        try {
+            const fresh = (await bridge.readState?.("m.room.power_levels"))?.find((e) => e.type === "m.room.power_levels" && e.state_key === "");
+            const pl = (fresh?.content as PowerLevels | undefined) ?? this.powerLevels;
+            const events = { ...pl.events };
+            if (last.before === null) delete events[FAV_TYPE];
+            else events[FAV_TYPE] = last.before;
+            const content = { ...pl, events };
+            await bridge.sendState("m.room.power_levels", "", content as unknown as Record<string, unknown>);
+            this.powerLevels = content;
+            this.lastSetup = null;
+            this.notice = `Undone: ${FAV_TYPE} is back to ${last.before === null ? "the room's default level" : `level ${last.before}`}.`;
+            this.error = "";
+        } catch (e) {
+            this.error = `Undo failed: ${(e as Error).message}`;
         }
     }
 

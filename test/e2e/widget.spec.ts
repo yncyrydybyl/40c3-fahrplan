@@ -138,6 +138,13 @@ test("an admin sets up the room: one renegotiated capability, one power level", 
     const pl = ev("m.room.power_levels", { users: { [ME]: 100 }, users_default: 0, events: { "m.room.name": 50 }, state_default: 50 }, ME, { state_key: "" });
     const w = await open(page, { state: [member(ME, "Me"), pl], events: [] }, { view: "room" });
     await w.getByRole("button", { name: "Set up room" }).click();
+    // First the admin sees exactly what changes; nothing is sent before they confirm.
+    await expect(w.getByRole("heading", { name: "Set up room: what changes" })).toBeVisible();
+    await expect(w.locator(".confirm")).toContainText(FAV);
+    await expect(w.locator(".confirm")).toContainText("level 50 (message) / 50 (state)".replace("50 (message)", "0 (message)"));
+    await expect(w.locator(".confirm")).toContainText("level 0");
+    expect((await sent(page)).filter((s) => s.type === "m.room.power_levels")).toHaveLength(0);
+    await w.getByRole("button", { name: "Change this permission" }).click();
     await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels")).toHaveLength(1);
     const renegotiated = await page.evaluate(() => (window as unknown as { __RENEGOTIATED__: string[] }).__RENEGOTIATED__);
     // The SDK re-sends the whole requested set; the only new one is the power-levels write.
@@ -243,6 +250,7 @@ test("messages from anything but the embedding window are ignored", async ({ pag
     const widget = page.frameLocator("iframe").first(); // the attacker's frame is the second one
     await expect(widget.locator(".people .chip", { hasText: "Ada" })).toHaveCount(0);
     await widget.getByRole("button", { name: "Set up room" }).click();
+    await widget.getByRole("button", { name: "Change this permission" }).click();
     await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels").length).toBe(1);
     const s = (await sent(page)).find((x) => x.type === "m.room.power_levels")!;
     expect(s.content.users).toEqual({ [ME]: 100 });
@@ -315,4 +323,21 @@ test("in a room where only sharing is moderated, Post my picks stays available",
     await w.getByRole("button", { name: "Post my picks to the chat" }).click();
     await expect.poll(async () => (await sent(page)).filter((e) => e.type === "m.room.message").length).toBe(1);
     expect((await sent(page)).filter((e) => e.type === FAV)).toHaveLength(0);
+});
+
+test("Set up room can be cancelled, and undone afterwards", async ({ page }) => {
+    const pl = ev("m.room.power_levels", { users: { [ME]: 100 }, users_default: 0, events_default: 100, events: { "m.room.message": 0 }, state_default: 100 }, ME, { state_key: "" });
+    const w = await open(page, { state: [member(ME, "Me"), pl], events: [] }, { view: "room" });
+    await w.getByRole("button", { name: "Set up room" }).first().click();
+    await expect(w.locator(".confirm")).toContainText("level 100 → level 0");
+    await w.getByRole("button", { name: "Cancel" }).click();
+    await expect(w.locator(".confirm")).toHaveCount(0);
+    await w.getByRole("button", { name: "Set up room" }).first().click();
+    await w.getByRole("button", { name: "Change this permission" }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels").length).toBe(1);
+    await expect(w.getByText("Nothing else changed")).toBeVisible();
+    await w.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(async () => (await sent(page)).filter((s) => s.type === "m.room.power_levels").length).toBe(2);
+    const undo = (await sent(page)).filter((s) => s.type === "m.room.power_levels")[1];
+    expect(undo.content.events).toEqual({ "m.room.message": 0 });
 });
