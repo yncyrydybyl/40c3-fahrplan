@@ -120,16 +120,15 @@
         {@const p = c.setupPreview}
         <section class="confirm stack" aria-labelledby="setup-title">
             <h2 id="setup-title">Set up room: what changes</h2>
-            <p>One room permission, and nothing else:</p>
             <table>
                 <tbody>
-                    <tr><th scope="row">Event type</th><td><code>{p.type}</code> (this widget's picks)</td></tr>
-                    <tr><th scope="row">Needed to send it</th><td>level {p.eventNow === p.stateNow ? p.eventNow : `${p.eventNow} (message) / ${p.stateNow} (state)`} → <b>level {p.after}</b> (members' default)</td></tr>
+                    <tr><th scope="row">Permission</th><td>sending <code>{p.type}</code> (a person's picks): level {p.now} → <b>level {p.after}</b> (members' default)</td></tr>
+                    {#if p.config}<tr><th scope="row">New state</th><td><code>de.bitbetter.conference_schedule.config</code> with the Fahrplan's address, so apps can tell this room shares picks</td></tr>{/if}
                 </tbody>
             </table>
-            <p><b>Members can then</b> share their picks: each person's list as one room-state entry under their own user id, which nobody else can overwrite, plus list updates in the timeline. A list holds only talk ids; room state is not encrypted.</p>
+            <p><b>Members can then</b> share their picks: each person's list is one room-state entry under their own user id, which nobody else can overwrite. A list holds only talk ids; room state is not encrypted.</p>
             <p><b>Unchanged:</b> chat, reactions, invites, widgets, room settings and everyone's power levels.</p>
-            <p class="muted small">Your client asks once more whether the widget may change the room's permissions. Afterwards you can undo it here, or by hand: <code>/devtools</code> → Explore room state → <code>m.room.power_levels</code> → remove the <code>{p.type}</code> line.</p>
+            <p class="muted small">Your client asks once more whether the widget may do this. Afterwards you can undo the permission here, or by hand: <code>/devtools</code> → Explore room state → <code>m.room.power_levels</code> → remove the <code>{p.type}</code> line.</p>
             <div class="row">
                 <button class="ghost primary" onclick={() => c.setUpRoom()}>Change this permission</button>
                 <button class="ghost" onclick={() => (c.confirmingSetup = false)}>Cancel</button>
@@ -138,16 +137,18 @@
     {/if}
     {#if c.phase === "local"}
         <p class="banner">The room is not shared with this widget, so your stars stay in this browser.</p>
-    {:else if c.phase === "ready" && c.canSend && !c.roomLetsMeShare}
+    {:else if c.phase === "ready" && c.canWriteGranted && !c.canWrite}
         <p class="banner" role="status">
-            This room is moderated: it does not let you share picks yet, so your stars stay in this browser.
+            This room is not set up for sharing picks yet, so your stars stay in this browser.
             {#if c.canSetUp}
-                <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> lets members share them (changes one room permission; chat stays as it is).
+                <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> lets members share them (one room permission; chat stays as it is).
             {:else}
-                A room admin can press “Set up room” here to let members share them.
-                {#if c.canPost && c.roomLetsMePost}Meanwhile, <b>Post my picks</b> (My picks) puts your list into the chat.{:else}Or open the widget in a room where you can post: your stars come along.{/if}
+                A room admin can press “Set up room” here; your stars go out by themselves then.
+                {#if c.canPost && c.roomLetsMePost}Meanwhile, <b>Post my picks</b> (My picks) puts your list into the chat.{/if}
             {/if}
         </p>
+    {:else if c.phase === "ready" && !c.membersCanShare && c.canSetUp}
+        <p class="banner" role="status">You can share, but members cannot yet. <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> lets them (one room permission).</p>
     {/if}
 
     {#if c.view === "about"}
@@ -164,8 +165,10 @@
                 <li><b>Room</b>: what is popular here, and each person's list with the talks you have in common.</li>
             </ul>
             <p>
-                No server of its own, no account, no tracking: your stars live in this browser, and shared lists are Matrix
-                events in this room. The schedule comes from the CCC's Fahrplan every 15 minutes, with a built-in copy for
+                No server of its own, no account, no tracking: your stars live in this browser, and shared lists are room
+                state in this room, in the same format as bitbetter's
+                <a href="https://github.com/bitbetterde/matrix-shared-conference-schedule" target="_blank" rel="noopener noreferrer">shared conference schedule</a>,
+                so both show the same picks. The schedule comes from the CCC's Fahrplan every 15 minutes, with a built-in copy for
                 when the network is gone.
             </p>
             <p class="muted small">
@@ -238,7 +241,7 @@
                     Share my picks with the room
                 </label>
                 <span class="muted small" aria-live="polite">
-                    {#if c.phase === "local"}only in this browser{:else if c.publishing}saving…{:else if c.pending}not shared yet{:else if c.share}shared{:else}private{/if}
+                    {#if c.phase !== "ready" || !c.canWrite}only in this browser{:else if c.publishing}saving…{:else if c.pending}not shared yet{:else if c.share}shared{:else}private{/if}
                 </span>
             </div>
             {#if !c.myTalks.length}
@@ -257,24 +260,9 @@
         </section>
     {:else}
         <section class="stack">
-            {#if !c.canReadRoom}
+            {#if !c.canRead}
                 <p class="center muted">This widget may not read the room, so it cannot show what others picked.</p>
             {:else}
-                {#if c.history === "reading"}<p class="muted small" aria-live="polite">Reading older picks from the room's history…</p>{/if}
-                {#if c.phase === "ready" && !c.membersCanWriteState}
-                    <div class="banner">
-                        {#if c.protocol === "msc4412"}
-                            Members' picks are found by reading back through the room's history.
-                        {:else}
-                            Members' picks stay visible only while they are recent in the room.
-                        {/if}
-                        {#if c.canSetUp}
-                            <button class="link" onclick={() => (c.confirmingSetup = true)}>Set up room</button> keeps everyone's picks as room state instead (changes one room permission).
-                        {:else}
-                            A room admin can keep them as room state with “Set up room” here.
-                        {/if}
-                    </div>
-                {/if}
                 {#if !others.length}
                     <p class="center muted">Nobody else in this room has shared picks yet. Yours: {c.share ? `${c.mine.size} shared` : "private"}.</p>
                 {:else}
@@ -303,6 +291,6 @@
         · <button class="link" onclick={() => c.refresh()} disabled={c.refreshing}>{c.refreshing ? "Reloading…" : "Reload"}</button>
         · data: <a href="https://fahrplan.events.ccc.de/congress/2026/fahrplan/" target="_blank" rel="noopener noreferrer">fahrplan.events.ccc.de</a>
         · <button class="link" onclick={() => c.setView("about")}>About</button>
-        {#if c.phase === "demo"} · demo, not in a room{:else if c.protocol === "msc4412"} · widget API: MSC4412{:else if c.protocol === "legacy"} · widget API: legacy{/if}
+        {#if c.phase === "demo"} · demo, not in a room{/if}
     </footer>
 </main>

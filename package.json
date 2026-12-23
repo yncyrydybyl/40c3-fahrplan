@@ -1,6 +1,6 @@
 {
   "name": "40c3-fahrplan",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "A Matrix widget with the 40C3 Fahrplan: star talks, see what the people in the room picked, and post your picks to the chat",
   "private": true,
   "type": "module",
@@ -13,15 +13,13 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "pnpm build && vite build -c vite.host.config.ts && playwright test",
+    "test:e2e": "pnpm build && playwright test",
     "snapshot": "node scripts/snapshot.mjs"
   },
   "dependencies": {
-    "@matrix-widget-sdk/widget": "0.1.0",
     "matrix-widget-api": "^1.20.0"
   },
   "devDependencies": {
-    "@matrix-widget-sdk/host": "0.1.0",
     "@playwright/test": "1.63.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tsconfig/svelte": "^5.0.8",
